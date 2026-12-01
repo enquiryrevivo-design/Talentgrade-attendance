@@ -23,6 +23,13 @@ import {
   resolveSafeTimezone,
   validateRegularizationPayload,
 } from '../shared/regularizationEngine.js';
+import {
+  computeSurveyAnalyticsReport,
+  MIN_ANONYMITY_THRESHOLD,
+  SurveyDefinition,
+  SurveyResponse,
+} from '../shared/surveyEngine.js';
+import { normalizeCompanyId } from '../shared/companyConfig.js';
 import { SmartAttendanceReminderService } from './pushScheduler.js';
 import { handlePayslipPdfRequest } from './payslipHandler.js';
 
@@ -385,6 +392,276 @@ export function createApiApp() {
   // Server-side PDF Payslip Generation (Company-Aware Black & Crimson Identity, Unicode NotoSans font for ₹)
   app.post('/api/payslips/pdf', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     await handlePayslipPdfRequest(req, res);
+  });
+
+  // =========================================================================
+  // ANONYMITY-ENFORCED EMPLOYEE SURVEY ANALYTICS API
+  // =========================================================================
+  type FsValue = {
+    nullValue?: null;
+    booleanValue?: boolean;
+    integerValue?: string;
+    doubleValue?: number;
+    timestampValue?: string;
+    stringValue?: string;
+    arrayValue?: { values?: FsValue[] };
+    mapValue?: { fields?: Record<string, FsValue> };
+  };
+
+  function decodeFirestoreValue(val: FsValue | undefined): unknown {
+    if (!val) return undefined;
+    if ('nullValue' in val) return null;
+    if ('booleanValue' in val) return val.booleanValue;
+    if ('integerValue' in val) return Number(val.integerValue);
+    if ('doubleValue' in val) return Number(val.doubleValue);
+    if ('timestampValue' in val) return val.timestampValue;
+    if ('stringValue' in val) return val.stringValue;
+    if ('arrayValue' in val) {
+      return (val.arrayValue?.values || []).map((v) => decodeFirestoreValue(v));
+    }
+    if ('mapValue' in val) {
+      const out: Record<string, unknown> = {};
+      const fields = val.mapValue?.fields || {};
+      for (const [k, v] of Object.entries(fields)) {
+        out[k] = decodeFirestoreValue(v);
+      }
+      return out;
+    }
+    return undefined;
+  }
+
+  function decodeFirestoreDoc<T>(docObj: { name?: string; fields?: Record<string, FsValue> }): T & { id: string } {
+    const fullName = docObj.name || '';
+    const id = fullName.split('/').pop() || '';
+    const out: Record<string, unknown> = { id };
+    for (const [k, v] of Object.entries(docObj.fields || {})) {
+      out[k] = decodeFirestoreValue(v);
+    }
+    return out as T & { id: string };
+  }
+
+  async function firestoreGetDoc(
+    collectionPath: string,
+    docId: string,
+    bearerToken: string
+  ): Promise<Record<string, unknown> | null> {
+    const { projectId, databaseId } = resolveFirebaseConfig();
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/${collectionPath}/${encodeURIComponent(docId)}`;
+    const resp = await fetch(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${bearerToken}` },
+    });
+    if (resp.status === 404) return null;
+    if (!resp.ok) {
+      throw new Error(`Firestore read failed (${resp.status}) on ${collectionPath}/${docId}`);
+    }
+    const json = (await resp.json()) as { name?: string; fields?: Record<string, FsValue> };
+    return decodeFirestoreDoc<Record<string, unknown>>(json);
+  }
+
+  async function firestoreQueryByField(
+    collectionId: string,
+    fieldPath: string,
+    value: string,
+    bearerToken: string,
+    limitCount = 1000
+  ): Promise<Record<string, unknown>[]> {
+    const { projectId, databaseId } = resolveFirebaseConfig();
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents:runQuery`;
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${bearerToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath },
+              op: 'EQUAL',
+              value: { stringValue: value },
+            },
+          },
+          limit: limitCount,
+        },
+      }),
+    });
+    if (!resp.ok) {
+      throw new Error(`Firestore query failed (${resp.status}) on ${collectionId}`);
+    }
+    const rows = (await resp.json()) as { document?: { name?: string; fields?: Record<string, FsValue> } }[];
+    return rows.filter((r) => Boolean(r.document)).map((r) => decodeFirestoreDoc(r.document!));
+  }
+
+  app.post('/api/surveys/analytics', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const uid = req.authUser?.uid;
+      const bearer = req.bearerToken;
+      if (!uid || !bearer) {
+        return res.status(401).json({ error: 'Unauthorized' });
+      }
+
+      const surveyId = typeof req.body?.surveyId === 'string' ? req.body.surveyId.trim() : '';
+      if (!surveyId || !/^[a-zA-Z0-9_-]{1,128}$/.test(surveyId)) {
+        return res.status(400).json({ error: 'Valid surveyId is required.' });
+      }
+
+      const filterCompany = typeof req.body?.companyId === 'string' ? req.body.companyId : 'all';
+      const filterDepartment = typeof req.body?.department === 'string' ? req.body.department : 'all';
+      const dateFrom = typeof req.body?.dateFrom === 'string' ? req.body.dateFrom : '';
+      const dateTo = typeof req.body?.dateTo === 'string' ? req.body.dateTo : '';
+
+      // Verify caller permissions strictly on the server
+      const isBootstrapped =
+        (req.authUser?.email || '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL &&
+        req.authUser?.email_verified === true;
+
+      let callerIsSuperAdmin = isBootstrapped;
+      let callerCanManageSurveys = isBootstrapped;
+      let callerCompanyId = 'talentgrade';
+
+      if (!callerIsSuperAdmin) {
+        const roleDoc = await firestoreGetDoc('roles', uid, bearer);
+        if (!roleDoc || roleDoc.status !== 'Active') {
+          return res.status(403).json({ error: 'Forbidden: Active employee role required.' });
+        }
+        if (roleDoc.role === 'super_admin') {
+          callerIsSuperAdmin = true;
+          callerCanManageSurveys = true;
+        } else if (roleDoc.role === 'team_leader') {
+          const [settingsDoc, empDoc] = await Promise.all([
+            firestoreGetDoc('companySettings', 'main', bearer),
+            typeof roleDoc.employeeId === 'string'
+              ? firestoreGetDoc('employees', roleDoc.employeeId, bearer)
+              : Promise.resolve(null),
+          ]);
+          const perms = (settingsDoc?.teamLeaderPermissions || {}) as Record<string, unknown>;
+          callerCanManageSurveys = perms.canManageSurveys === true;
+          callerCompanyId = normalizeCompanyId(
+            typeof empDoc?.companyId === 'string' ? empDoc.companyId : 'talentgrade'
+          );
+        }
+      }
+
+      if (!callerIsSuperAdmin && !callerCanManageSurveys) {
+        return res.status(403).json({ error: 'Forbidden: Survey insights access is restricted to HR/Admin.' });
+      }
+
+      const surveyRaw = await firestoreGetDoc('surveys', surveyId, bearer);
+      if (!surveyRaw) {
+        return res.status(404).json({ error: 'Survey not found.' });
+      }
+      const survey = surveyRaw as unknown as SurveyDefinition;
+
+      if (!callerIsSuperAdmin && survey.companyScope !== callerCompanyId) {
+        return res.status(403).json({
+          error: 'Forbidden: Company HR/Admin can only inspect surveys scoped to their assigned company.',
+        });
+      }
+
+      const [rawResponses, rawParticipations] = await Promise.all([
+        firestoreQueryByField('surveyResponses', 'surveyId', surveyId, bearer, 2000),
+        firestoreQueryByField('surveyParticipation', 'surveyId', surveyId, bearer, 2000),
+      ]);
+
+      let responses = rawResponses as unknown as SurveyResponse[];
+      // Enforce company isolation on responses for non-Super-Admin
+      if (!callerIsSuperAdmin) {
+        responses = responses.filter((r) => normalizeCompanyId(r.companyId) === callerCompanyId);
+      } else if (filterCompany === 'talentgrade' || filterCompany === 'mygrade') {
+        responses = responses.filter((r) => normalizeCompanyId(r.companyId) === filterCompany);
+      }
+
+      if (filterDepartment && filterDepartment !== 'all') {
+        responses = responses.filter(
+          (r) => (r.department || r.departmentBucket || '') === filterDepartment
+        );
+      }
+
+      if (dateFrom || dateTo) {
+        const fromYm = dateFrom ? dateFrom.slice(0, 7) : '';
+        const toYm = dateTo ? dateTo.slice(0, 7) : '';
+        responses = responses.filter((r) => {
+          const p = r.submittedPeriod || '';
+          if (fromYm && p < fromYm) return false;
+          if (toYm && p > toYm) return false;
+          return true;
+        });
+      }
+
+      // Never pass identifiable metadata back for anonymous surveys
+      if (survey.isAnonymous) {
+        responses = responses.map((r) => ({
+          id: r.id,
+          surveyId: r.surveyId,
+          companyId: r.companyId,
+          isAnonymous: true,
+          answers: r.answers || {},
+          departmentBucket: r.departmentBucket,
+          submittedPeriod: r.submittedPeriod,
+        }));
+      }
+
+      // Load historical series surveys if part of a recurring pulse series
+      let historicalSeriesSurveys: { survey: SurveyDefinition; responses: SurveyResponse[] }[] | undefined;
+      if (survey.seriesId) {
+        const seriesDocs = (await firestoreQueryByField(
+          'surveys',
+          'seriesId',
+          survey.seriesId,
+          bearer,
+          50
+        )) as unknown as SurveyDefinition[];
+
+        const accessibleSeries = callerIsSuperAdmin
+          ? seriesDocs
+          : seriesDocs.filter((s) => s.companyScope === callerCompanyId);
+
+        if (accessibleSeries.length > 1) {
+          historicalSeriesSurveys = await Promise.all(
+            accessibleSeries.map(async (s) => {
+              const sResps =
+                s.id === survey.id
+                  ? responses
+                  : ((await firestoreQueryByField(
+                      'surveyResponses',
+                      'surveyId',
+                      s.id,
+                      bearer,
+                      2000
+                    )) as unknown as SurveyResponse[]);
+              const safeResps = callerIsSuperAdmin
+                ? sResps
+                : sResps.filter((r) => normalizeCompanyId(r.companyId) === callerCompanyId);
+              return { survey: s, responses: safeResps };
+            })
+          );
+        }
+      }
+
+      const report = computeSurveyAnalyticsReport({
+        survey: {
+          ...survey,
+          minAnonymityThreshold: survey.isAnonymous
+            ? Math.max(MIN_ANONYMITY_THRESHOLD, Number(survey.minAnonymityThreshold || MIN_ANONYMITY_THRESHOLD))
+            : 1,
+        },
+        responses,
+        participationsCount: rawParticipations.length,
+        historicalSeriesSurveys,
+      });
+
+      res.json({
+        ok: true,
+        generatedAtIso: new Date().toISOString(),
+        report,
+      });
+    } catch (err) {
+      console.error('Error computing survey analytics:', err);
+      res.status(500).json({ error: 'Failed to compute survey analytics.' });
+    }
   });
 
   // =========================================================================

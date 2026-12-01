@@ -238,11 +238,15 @@
     },
     "MediaAsset": {
       "title": "MediaAsset",
-      "description": "Private media asset for company logo, profile photos, or request attachments.",
+      "description": "Private media asset for company logo, profile photos, receipts, asset photos, or onboarding/lifecycle documents.",
       "type": "object",
       "properties": {
         "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "assetType": { "type": "string", "enum": ["company_logo", "profile_photo", "attachment", "expense_receipt", "asset_photo"] },
+        "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "assetType": {
+          "type": "string",
+          "enum": ["company_logo", "profile_photo", "attachment", "expense_receipt", "asset_photo", "onboarding_document", "lifecycle_attachment"]
+        },
         "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
         "mimeType": { "type": "string", "maxLength": 80 },
         "dataUrl": { "type": "string", "maxLength": 750000 },
@@ -322,22 +326,41 @@
     },
     "HrNotification": {
       "title": "HrNotification",
-      "description": "Internal HR workflow notification for attendance regularization submissions, approvals, and rejections.",
+      "description": "Internal HR workflow notification for attendance regularization, surveys, and employee lifecycle workflows.",
       "type": "object",
       "properties": {
-        "category": { "type": "string", "enum": ["regularization"] },
+        "category": { "type": "string", "enum": ["regularization", "survey", "lifecycle"] },
         "eventType": {
           "type": "string",
-          "enum": ["submitted_confirmation", "submitted_admin", "approved", "rejected"]
+          "enum": [
+            "submitted_confirmation",
+            "submitted_admin",
+            "approved",
+            "rejected",
+            "survey_launched",
+            "survey_deadline",
+            "onboarding_task_assigned",
+            "offboarding_task_assigned",
+            "task_deadline_alert",
+            "task_overdue",
+            "document_requested",
+            "document_rejected",
+            "onboarding_completed",
+            "asset_return_reminder",
+            "clearance_pending"
+          ]
         },
-        "audienceType": { "type": "string", "enum": ["user", "reviewers"] },
+        "audienceType": { "type": "string", "enum": ["user", "reviewers", "company_all", "all_active"] },
         "targetUid": { "type": "string", "maxLength": 128 },
+        "targetCompanyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "targetPage": { "type": "string", "enum": ["corrections", "surveys", "lifecycle"] },
         "requestId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "employeeCode": { "type": "string", "maxLength": 40 },
         "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "department": { "type": "string", "minLength": 1, "maxLength": 80 },
         "attendanceDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "deadlineDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
         "requestType": {
           "type": "string",
           "enum": ["missed_punch_in", "missed_punch_out", "both_missed", "incorrect_punch", "other_discrepancy"]
@@ -357,8 +380,6 @@
         "employeeId",
         "employeeName",
         "department",
-        "attendanceDate",
-        "requestType",
         "title",
         "message",
         "actorUid",
@@ -876,6 +897,335 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Survey": {
+      "title": "Survey",
+      "description": "Employee feedback or pulse survey definition with targeting, schedule, anonymity mode, and question schema.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "isPulse": { "type": "boolean" },
+        "pulseCadence": { "type": "string", "enum": ["one_time", "weekly", "biweekly", "monthly", "quarterly", "custom"] },
+        "isRecurring": { "type": "boolean" },
+        "recurrenceDays": { "type": "number" },
+        "seriesId": { "type": "string", "maxLength": 128 },
+        "periodLabel": { "type": "string", "maxLength": 60 },
+        "templateId": { "type": "string", "maxLength": 80 },
+        "companyScope": { "type": "string", "enum": ["all", "talentgrade", "mygrade"] },
+        "publishedCompanyScopes": { "type": "array" },
+        "targetScope": { "type": "string", "enum": ["all", "company", "departments", "teams", "groups", "employees", "locations", "roles", "custom"] },
+        "targetDepartments": { "type": "array" },
+        "targetTeamManagerUids": { "type": "array" },
+        "targetEmployeeIds": { "type": "array" },
+        "targetLocations": { "type": "array" },
+        "targetRoles": { "type": "array" },
+        "isAnonymous": { "type": "boolean" },
+        "minAnonymityThreshold": { "type": "number" },
+        "status": { "type": "string", "enum": ["Draft", "Scheduled", "Active", "Paused", "Closed", "Archived"] },
+        "startDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "endDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "questions": { "type": "array" },
+        "eligibleCount": { "type": "number" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "publishedAtIso": { "type": "string", "maxLength": 40 },
+        "closedAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "isPulse",
+        "pulseCadence",
+        "isRecurring",
+        "companyScope",
+        "publishedCompanyScopes",
+        "targetScope",
+        "isAnonymous",
+        "minAnonymityThreshold",
+        "status",
+        "startDate",
+        "endDate",
+        "questions",
+        "eligibleCount",
+        "createdByUid",
+        "createdByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SurveyParticipation": {
+      "title": "SurveyParticipation",
+      "description": "Tracks whether an employee completed a survey without storing responseId or answers.",
+      "type": "object",
+      "properties": {
+        "surveyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Completed"] },
+        "submittedDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["surveyId", "companyId", "employeeId", "employeeUid", "employeeName", "department", "status", "submittedDate", "createdAt"]
+    },
+    "SurveyDraft": {
+      "title": "SurveyDraft",
+      "description": "Owner-only temporary in-progress survey answers deleted upon submission.",
+      "type": "object",
+      "properties": {
+        "surveyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "answers": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["surveyId", "employeeUid", "companyId", "answers", "updatedAt"]
+    },
+    "SurveyResponse": {
+      "title": "SurveyResponse",
+      "description": "Survey answers. Anonymous responses strictly prohibit employeeUid, employeeId, employeeName, or exact createdAt timestamps.",
+      "type": "object",
+      "properties": {
+        "surveyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "isAnonymous": { "type": "boolean" },
+        "answers": { "type": "object" },
+        "departmentBucket": { "type": "string", "maxLength": 80 },
+        "submittedPeriod": { "type": "string", "pattern": "^\\d{4}-\\d{2}$" },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "employeeUid": { "type": "string", "maxLength": 128 },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["surveyId", "companyId", "isAnonymous", "answers", "submittedPeriod"]
+    },
+    "OnboardingRecord": {
+      "title": "OnboardingRecord",
+      "description": "Employee onboarding workflow header record isolated by company.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeUid": { "type": "string", "maxLength": 128 },
+        "employeeCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "employeeEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "joiningDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "managerUid": { "type": "string", "maxLength": 128 },
+        "managerName": { "type": "string", "maxLength": 120 },
+        "hrCoordinatorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hrCoordinatorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Not Started", "In Progress", "Completed", "On Hold"] },
+        "completionPercentage": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "completedAtIso": { "type": "string", "maxLength": 40 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "employeeId",
+        "employeeUid",
+        "employeeCode",
+        "employeeName",
+        "employeeEmail",
+        "companyId",
+        "department",
+        "designation",
+        "joiningDate",
+        "hrCoordinatorUid",
+        "hrCoordinatorName",
+        "status",
+        "completionPercentage",
+        "createdByUid",
+        "createdByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OffboardingRecord": {
+      "title": "OffboardingRecord",
+      "description": "Employee exit & offboarding clearance workflow record with exit interview, settlement, and HR override audit fields.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeUid": { "type": "string", "maxLength": 128 },
+        "employeeCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "employeeEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "exitInitiationDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "resignationDate": { "type": "string", "maxLength": 10 },
+        "lastWorkingDay": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "exitReason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "exitType": { "type": "string", "enum": ["Resignation", "Termination", "Contract completion", "Retirement", "Other"] },
+        "hrCoordinatorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hrCoordinatorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "managerUid": { "type": "string", "maxLength": 128 },
+        "managerName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Initiated", "Clearance In Progress", "Pending Final Settlement", "Cleared", "Cancelled"] },
+        "exitInterviewCompleted": { "type": "boolean" },
+        "exitInterviewNotes": { "type": "string", "maxLength": 1200 },
+        "finalSettlementStatus": { "type": "string", "enum": ["Pending", "Processed", "Settled"] },
+        "completionPercentage": { "type": "number" },
+        "overrideCleared": { "type": "boolean" },
+        "overrideReason": { "type": "string", "maxLength": 500 },
+        "overrideByUid": { "type": "string", "maxLength": 128 },
+        "overrideByName": { "type": "string", "maxLength": 120 },
+        "overrideAtIso": { "type": "string", "maxLength": 40 },
+        "clearedAtIso": { "type": "string", "maxLength": 40 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "employeeId",
+        "employeeUid",
+        "employeeCode",
+        "employeeName",
+        "employeeEmail",
+        "companyId",
+        "department",
+        "designation",
+        "exitInitiationDate",
+        "lastWorkingDay",
+        "exitReason",
+        "exitType",
+        "hrCoordinatorUid",
+        "hrCoordinatorName",
+        "status",
+        "exitInterviewCompleted",
+        "finalSettlementStatus",
+        "completionPercentage",
+        "createdByUid",
+        "createdByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LifecycleTask": {
+      "title": "LifecycleTask",
+      "description": "Configurable onboarding or offboarding checklist task assigned to HR, IT, Manager, Admin, Finance, or Employee.",
+      "type": "object",
+      "properties": {
+        "workflowType": { "type": "string", "enum": ["onboarding", "offboarding"] },
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeUid": { "type": "string", "maxLength": 128 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "managerUid": { "type": "string", "maxLength": 128 },
+        "hrCoordinatorUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "enum": ["HR", "IT", "Manager", "Admin", "Finance", "Employee"] },
+        "mandatory": { "type": "boolean" },
+        "assignedToRole": { "type": "string", "enum": ["hr", "it", "manager", "admin", "finance", "employee"] },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 120 },
+        "deadline": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "priority": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "status": { "type": "string", "enum": ["Pending", "In Progress", "Completed", "Overdue"] },
+        "comments": { "type": "string", "maxLength": 600 },
+        "attachmentAssetId": { "type": "string", "maxLength": 128 },
+        "attachmentFileName": { "type": "string", "maxLength": 160 },
+        "completionDate": { "type": "string", "maxLength": 10 },
+        "completedByUid": { "type": "string", "maxLength": 128 },
+        "completedByName": { "type": "string", "maxLength": 120 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "workflowType",
+        "recordId",
+        "companyId",
+        "employeeId",
+        "employeeUid",
+        "employeeName",
+        "department",
+        "title",
+        "category",
+        "mandatory",
+        "assignedToRole",
+        "deadline",
+        "priority",
+        "status",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmployeeDocument": {
+      "title": "EmployeeDocument",
+      "description": "Onboarding document request, employee upload reference, and HR verification decision.",
+      "type": "object",
+      "properties": {
+        "onboardingId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeUid": { "type": "string", "maxLength": 128 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "managerUid": { "type": "string", "maxLength": 128 },
+        "documentType": {
+          "type": "string",
+          "enum": [
+            "Identity Document",
+            "Educational Certificate",
+            "Address Proof",
+            "Photograph",
+            "Signed Offer Letter",
+            "Signed Employment Agreement",
+            "Bank Details",
+            "Other"
+          ]
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 400 },
+        "required": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["Requested", "Uploaded", "Approved", "Rejected"] },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "uploadedAtIso": { "type": "string", "maxLength": 40 },
+        "requestedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requestedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 120 },
+        "reviewedAtIso": { "type": "string", "maxLength": 40 },
+        "reviewComment": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "onboardingId",
+        "companyId",
+        "employeeId",
+        "employeeUid",
+        "employeeName",
+        "department",
+        "documentType",
+        "title",
+        "required",
+        "status",
+        "requestedByUid",
+        "requestedByName",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -974,6 +1324,38 @@
     "/assetAssignments/{assignmentId}": {
       "schema": { "$ref": "#/entities/AssetAssignment" },
       "description": "Immutable asset assignment, employee acknowledgment, and return history records."
+    },
+    "/surveys/{surveyId}": {
+      "schema": { "$ref": "#/entities/Survey" },
+      "description": "Survey and pulse definitions with company/department/team/group targeting and question lists."
+    },
+    "/surveyParticipation/{participationId}": {
+      "schema": { "$ref": "#/entities/SurveyParticipation" },
+      "description": "Deduplicated participation records ({surveyId}_{employeeUid}) separate from anonymous responses."
+    },
+    "/surveyDrafts/{draftId}": {
+      "schema": { "$ref": "#/entities/SurveyDraft" },
+      "description": "Owner-only temporary saved survey answers prior to submission."
+    },
+    "/surveyResponses/{responseId}": {
+      "schema": { "$ref": "#/entities/SurveyResponse" },
+      "description": "Submitted survey answers isolated from respondent identity when isAnonymous is true."
+    },
+    "/onboardingRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/OnboardingRecord" },
+      "description": "Employee onboarding workflow status and completion progress records."
+    },
+    "/offboardingRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/OffboardingRecord" },
+      "description": "Employee offboarding and exit clearance records."
+    },
+    "/lifecycleTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/LifecycleTask" },
+      "description": "Cross-functional onboarding and offboarding checklist tasks."
+    },
+    "/employeeDocuments/{documentId}": {
+      "schema": { "$ref": "#/entities/EmployeeDocument" },
+      "description": "Onboarding document requests, uploads, and verification status."
     }
   }
 }

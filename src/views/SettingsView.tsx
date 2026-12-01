@@ -139,6 +139,8 @@ export function SettingsView() {
           ...settings.teamLeaderPermissions,
           canApproveExpenses: Boolean(settings.teamLeaderPermissions?.canApproveExpenses),
           canManageAssets: Boolean(settings.teamLeaderPermissions?.canManageAssets),
+          canManageSurveys: Boolean(settings.teamLeaderPermissions?.canManageSurveys),
+          canManageLifecycle: Boolean(settings.teamLeaderPermissions?.canManageLifecycle),
         },
       });
 
@@ -1154,6 +1156,16 @@ export function SettingsView() {
                 key: 'canManageAssets',
                 title: 'Manage Company Assets & Exit Clearance',
                 desc: 'Allows registering, assigning, and processing asset returns within their assigned company.',
+              },
+              {
+                key: 'canManageSurveys',
+                title: 'Manage Employee Surveys & Pulse Insights',
+                desc: 'Allows creating, launching, and reviewing aggregate survey analytics within their assigned company.',
+              },
+              {
+                key: 'canManageLifecycle',
+                title: 'Manage Onboarding & Offboarding Workflows',
+                desc: 'Allows initiating onboarding/exit cases, verifying documents, and managing clearance within their assigned company.',
               },
             ] as const
           ).map((item) => (

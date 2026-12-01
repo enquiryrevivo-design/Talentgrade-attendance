@@ -69,7 +69,8 @@ export interface UploadedAttachmentInfo {
 
 interface AttachmentUploadFieldProps {
   ownerUid: string;
-  assetType: 'expense_receipt' | 'asset_photo';
+  companyId?: MediaAsset['companyId'];
+  assetType: 'expense_receipt' | 'asset_photo' | 'onboarding_document' | 'lifecycle_attachment';
   allowPdf?: boolean;
   label?: string;
   value?: UploadedAttachmentInfo | null;
@@ -79,6 +80,7 @@ interface AttachmentUploadFieldProps {
 
 export function AttachmentUploadField({
   ownerUid,
+  companyId,
   assetType,
   allowPdf = false,
   label = 'Receipt / Attachment',
@@ -179,6 +181,7 @@ export function AttachmentUploadField({
 
       const assetId = await uploadMediaAsset({
         ownerUid,
+        companyId,
         assetType,
         fileName: file.name || (isPdf ? 'receipt.pdf' : 'receipt.jpg'),
         mimeType: finalMime,
@@ -222,6 +225,7 @@ export function AttachmentUploadField({
       const fileName = `${assetType}_${new Date().toISOString().slice(0, 10)}.jpg`;
       const assetId = await uploadMediaAsset({
         ownerUid,
+        companyId,
         assetType,
         fileName,
         mimeType: 'image/jpeg',

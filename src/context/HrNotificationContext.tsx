@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from './AuthContext';
-import { AttendanceCorrection, HrNotification } from '../types/hr';
+import { AttendanceCorrection, HrNotification, normalizeCompanyId } from '../types/hr';
 import { fetchAttendanceRegularizations, fetchHrNotifications } from '../lib/regularizationService';
 import {
   fetchMyNotificationReads,
@@ -70,9 +70,12 @@ export function HrNotificationProvider({ children }: { children: React.ReactNode
 
   const visibleNotifications = useMemo(() => {
     if (!employee) return [];
+    const actorCompanyId = normalizeCompanyId(employee.companyId);
     return notifications.filter((n) => {
       if (n.audienceType === 'user') return n.targetUid === employee.uid;
       if (n.audienceType === 'reviewers') return canReviewRegularizations;
+      if (n.audienceType === 'all_active') return true;
+      if (n.audienceType === 'company_all') return n.targetCompanyId === actorCompanyId;
       return false;
     });
   }, [notifications, employee, canReviewRegularizations]);

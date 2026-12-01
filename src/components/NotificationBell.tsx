@@ -8,6 +8,8 @@ import {
   ChevronRight,
   Clock,
   CheckCircle2,
+  ClipboardCheck,
+  MessageSquareHeart,
   XCircle,
 } from 'lucide-react';
 import { useCelebrations } from '../context/CelebrationContext';
@@ -62,7 +64,9 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
 
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<'unread' | 'history'>('unread');
-  const [category, setCategory] = useState<'all' | 'regularization' | 'celebrations'>('all');
+  const [category, setCategory] = useState<
+    'all' | 'regularization' | 'survey' | 'lifecycle' | 'celebrations'
+  >('all');
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -79,13 +83,33 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
 
   const totalUnread = celUnreadCount + hrUnreadCount;
 
+  const regNotifs = useMemo(
+    () => hrNotifications.filter((n) => (n.category || 'regularization') === 'regularization'),
+    [hrNotifications]
+  );
+  const surveyNotifs = useMemo(
+    () => hrNotifications.filter((n) => n.category === 'survey'),
+    [hrNotifications]
+  );
+  const lifecycleNotifs = useMemo(
+    () => hrNotifications.filter((n) => n.category === 'lifecycle'),
+    [hrNotifications]
+  );
+
   const combinedFeed = useMemo<FeedItem[]>(() => {
     const items: FeedItem[] = [];
-    if (category === 'all' || category === 'regularization') {
+    if (
+      category === 'all' ||
+      category === 'regularization' ||
+      category === 'survey' ||
+      category === 'lifecycle'
+    ) {
       for (const hr of hrNotifications) {
+        const hrCat = hr.category || 'regularization';
+        if (category !== 'all' && hrCat !== category) continue;
         items.push({
           kind: 'hr',
-          sortMs: toMs(hr.createdAt, hr.attendanceDate),
+          sortMs: toMs(hr.createdAt, hr.attendanceDate || hr.deadlineDate),
           hr,
           isUnread: !hrReadIds.has(hr.id),
         });
@@ -158,19 +182,21 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
           </div>
 
           <div className="px-3 pt-2 pb-1 border-b border-zinc-200 dark:border-zinc-800 space-y-1.5 bg-zinc-50 dark:bg-zinc-950">
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
               {(
                 [
                   { id: 'all', label: 'All' },
-                  { id: 'regularization', label: `Regularization (${hrNotifications.length})` },
-                  { id: 'celebrations', label: `Celebrations (${celNotifications.length})` },
+                  { id: 'regularization', label: `Att (${regNotifs.length})` },
+                  { id: 'lifecycle', label: `Lifecycle (${lifecycleNotifs.length})` },
+                  { id: 'survey', label: `Surveys (${surveyNotifs.length})` },
+                  { id: 'celebrations', label: `Cel (${celNotifications.length})` },
                 ] as const
               ).map((c) => (
                 <button
                   key={c.id}
                   type="button"
                   onClick={() => setCategory(c.id)}
-                  className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-medium truncate ${
+                  className={`py-1 px-2 rounded-lg text-[11px] font-medium whitespace-nowrap ${
                     category === c.id
                       ? 'bg-zinc-950 text-white dark:bg-white dark:text-black'
                       : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
@@ -218,8 +244,21 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
               displayList.map((item) => {
                 if (item.kind === 'hr') {
                   const n = item.hr;
-                  const isApproved = n.eventType === 'approved';
-                  const isRejected = n.eventType === 'rejected';
+                  const isApproved =
+                    n.eventType === 'approved' || n.eventType === 'onboarding_completed';
+                  const isRejected =
+                    n.eventType === 'rejected' ||
+                    n.eventType === 'document_rejected' ||
+                    n.eventType === 'task_overdue';
+                  const hrCategory = n.category || 'regularization';
+                  const targetPage: AppPage =
+                    n.targetPage ||
+                    (hrCategory === 'survey'
+                      ? 'surveys'
+                      : hrCategory === 'lifecycle'
+                      ? 'lifecycle'
+                      : 'attendance');
+                  const dateTag = n.attendanceDate || n.deadlineDate || '';
                   return (
                     <div
                       key={n.id}
@@ -234,7 +273,7 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
                         onClick={() => {
                           markHrRead(n.id);
                           setOpen(false);
-                          onNavigate('attendance');
+                          onNavigate(targetPage);
                         }}
                         className="flex items-start gap-2.5 text-left min-w-0 flex-1"
                       >
@@ -251,6 +290,10 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
                             <CheckCircle2 className="w-4 h-4" />
                           ) : isRejected ? (
                             <XCircle className="w-4 h-4" />
+                          ) : hrCategory === 'survey' ? (
+                            <MessageSquareHeart className="w-4 h-4" />
+                          ) : hrCategory === 'lifecycle' ? (
+                            <ClipboardCheck className="w-4 h-4" />
                           ) : (
                             <Clock className="w-4 h-4" />
                           )}
@@ -268,7 +311,8 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
                             </div>
                           )}
                           <div className="text-[10px] font-mono text-zinc-400 mt-1">
-                            {n.attendanceDate} · {n.department}
+                            {dateTag ? `${dateTag} · ` : ''}
+                            {n.department}
                           </div>
                         </div>
                       </button>
@@ -363,6 +407,28 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
                   ? ` (${pendingRegularizationCount} pending)`
                   : ''}
               </span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onNavigate('lifecycle');
+              }}
+              className="w-full px-4 py-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:text-[#B5121B] dark:hover:text-red-400 flex items-center justify-between"
+            >
+              <span>Open Onboarding &amp; Offboarding</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onNavigate('surveys');
+              }}
+              className="w-full px-4 py-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:text-[#B5121B] dark:hover:text-red-400 flex items-center justify-between"
+            >
+              <span>Open Employee Surveys</span>
               <ChevronRight className="w-4 h-4" />
             </button>
             <button

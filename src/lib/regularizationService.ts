@@ -19,6 +19,7 @@ import {
   CompanySettings,
   Employee,
   HrNotification,
+  normalizeCompanyId,
   RegularizationAppliedChanges,
   RegularizationRequestType,
 } from '../types/hr';
@@ -588,8 +589,11 @@ export async function fetchHrNotifications(
   canApproveCorrections: boolean
 ): Promise<HrNotification[]> {
   try {
+    const actorCompanyId = normalizeCompanyId(employee.companyId);
     const queries = [
       query(collection(db, 'hrNotifications'), where('targetUid', '==', employee.uid)),
+      query(collection(db, 'hrNotifications'), where('audienceType', '==', 'all_active')),
+      query(collection(db, 'hrNotifications'), where('targetCompanyId', '==', actorCompanyId)),
     ];
     if (employee.role === 'super_admin' || canApproveCorrections) {
       queries.push(

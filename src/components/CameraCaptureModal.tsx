@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Camera, MapPin, RefreshCw, Check, X, AlertCircle, Loader2 } from 'lucide-react';
 
 interface CameraCaptureModalProps {
@@ -93,6 +94,15 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
   }, []);
 
   useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     if (isOpen) {
       setCapturedPhoto(null);
       setSubmitError(null);
@@ -150,13 +160,13 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
     }
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4 tg-modal-backdrop">
-      <div className="w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col tg-modal-panel">
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-2 sm:p-4 overflow-hidden overscroll-none tg-modal-backdrop">
+      <div className="w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[calc(100dvh-16px)] sm:max-h-[calc(100dvh-32px)] flex flex-col tg-modal-panel">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
           <div>
             <h3 className="text-base font-semibold text-zinc-950 dark:text-zinc-100">
               {mode === 'in' ? 'Live Punch-In Verification' : 'Live Punch-Out Verification'}
@@ -168,15 +178,15 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
           <button
             onClick={onClose}
             aria-label="Close modal"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-5 space-y-4 overflow-y-auto">
+        <div className="p-4 sm:p-5 space-y-3.5 sm:space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain">
           {/* Camera viewport */}
-          <div className="relative rounded-xl overflow-hidden bg-black aspect-[4/3] flex items-center justify-center border border-zinc-200 dark:border-zinc-800">
+          <div className="relative rounded-xl overflow-hidden bg-black aspect-[4/3] w-full flex items-center justify-center border border-zinc-200 dark:border-zinc-800">
             {!capturedPhoto ? (
               <>
                 <video
@@ -285,7 +295,7 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
         </div>
 
         {/* Footer CTA */}
-        <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex gap-3">
+        <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex gap-3 shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -304,6 +314,7 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

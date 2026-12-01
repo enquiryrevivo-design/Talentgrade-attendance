@@ -13,6 +13,10 @@
 10. Expense receipts (`mediaAssets` with `assetType == 'expense_receipt'`) are strictly private to the uploading employee, authorized reviewers, and Super Admin.
 11. Asset assignment records (`assetAssignments/{assignmentId}`) maintain an immutable audit trail (no client deletes); employees may ONLY update acknowledgment fields once on their own active assignment, and company deactivation/exit never auto-unassigns or deletes assets.
 12. Team Leaders / company-scoped managers are isolated to their assigned `companyId` for expenses and assets, while Super Admins oversee both TalentGrade and MyGrade.
+13. Anonymous `surveyResponses` MUST NEVER store `employeeId`, `employeeUid`, `employeeName`, `department`, or exact `createdAt` timestamps, and single-document `get`/`update` on anonymous responses is strictly denied.
+14. `surveyParticipation` (`{surveyId}_{employeeUid}`) is atomic-write-once and MUST NEVER contain `responseId` or `answers`; `surveyDrafts` are strictly owner-only (even blocking `super_admin`).
+15. Confidential `onboarding_document` and `lifecycle_attachment` `mediaAssets` and `employeeDocuments` are strictly isolated to the target employee, Super Admin, and same-company authorized `canManageLifecycle` HR Managers (general Team Leaders cannot read confidential IDs/bank proofs).
+16. Only Super Admins or same-company authorized `canManageLifecycle` HR Managers can approve/reject onboarding documents or finalize/override offboarding clearance; employees cannot self-approve documents or override clearance.
 
 ## 2. The "Dirty Dozen" Attack Payloads (Must Return PERMISSION_DENIED)
 1. **Unauthenticated read/write**: Reading `/employees/emp1` without `request.auth`.
@@ -40,4 +44,12 @@
 23. **Cross-Employee Expense Receipt Snooping**: Employee A reading `/mediaAssets/{receiptId}` uploaded by Employee B with `assetType: 'expense_receipt'`.
 24. **Cross-Company Admin Access**: A Team Leader assigned to `mygrade` reading, approving, or modifying `/expenses/{id}` or `/assets/{id}` belonging to `talentgrade`.
 25. **Asset History Erasure / Unauthorized Return**: Any user deleting `/assetAssignments/{id}` or an employee modifying `returned: true` or `conditionOnAssign` on their assignment.
+26. **Anonymous Survey Identity Leak**: Creating an anonymous `/surveyResponses/{id}` containing `employeeUid`, `employeeId`, `employeeName`, or `createdAt`, or updating/deleting any anonymous response.
+27. **Anonymous Survey Single-Doc Inspection / Link Injection**: Executing `get` on an anonymous `/surveyResponses/{id}`, or writing `responseId`/`answers` into `/surveyParticipation/{id}` to link who submitted what.
+28. **Survey Draft Snooping**: Even a Super Admin attempting `get`/`list` on another employee's `/surveyDrafts/{draftId}`.
+29. **Duplicate Survey Submission**: Creating a second `/surveyParticipation/{surveyId}_{employeeUid}` or bypassing the deterministic document ID format.
+30. **Cross-Company Survey or Lifecycle Manipulation**: A `mygrade` Team Leader with `canManageSurveys` or `canManageLifecycle` creating, listing, or updating `talentgrade` `/surveys`, `/onboardingRecords`, `/offboardingRecords`, `/lifecycleTasks`, or `/employeeDocuments`.
+31. **Confidential Onboarding Document Leak**: A Team Leader without `canManageLifecycle` attempting to read `/mediaAssets/{assetId}` with `assetType: 'onboarding_document'`.
+32. **Self-Document Approval / Unauthorized Clearance Override**: An employee setting `status: 'Approved'` on their own `/employeeDocuments/{id}` or marking their `/offboardingRecords/{id}` `Cleared`.
+
 

@@ -88,6 +88,76 @@ export {
   type WorkingHoursRangePreset,
 } from '../../shared/workingHoursEngine';
 
+export {
+  DEFAULT_LIKERT_OPTIONS,
+  MIN_ANONYMITY_THRESHOLD,
+  PULSE_CATEGORY_LABELS,
+  PULSE_SURVEY_TEMPLATES,
+  SURVEY_QUESTION_TYPE_LABELS,
+  classifyTextSentiment,
+  computeSurveyAnalyticsReport,
+  isEmployeeTargetedBySurvey,
+  normalizeAnswerToPercent,
+  resolveEffectiveSurveyStatus,
+  type CategoryScoreItem,
+  type CompanyBreakdownItem,
+  type DepartmentBreakdownItem,
+  type PulseCategory,
+  type QuestionAnalyticsItem,
+  type QuestionOptionStat,
+  type SatisfactionTrendPoint,
+  type SentimentLabel,
+  type SentimentTrendItem,
+  type SurveyAnalyticsReport,
+  type SurveyAnswerValue,
+  type SurveyCompanyScope,
+  type SurveyDefinition,
+  type SurveyDraft,
+  type SurveyParticipation,
+  type SurveyPulseCadence,
+  type SurveyQuestion,
+  type SurveyQuestionType,
+  type SurveyResponse,
+  type SurveyStatus,
+  type SurveyTargetScope,
+  type SurveyTemplateDefinition,
+} from '../../shared/surveyEngine';
+
+export {
+  DEFAULT_OFFBOARDING_CHECKLIST,
+  DEFAULT_ONBOARDING_CHECKLIST,
+  DEFAULT_ONBOARDING_DOCUMENTS,
+  EMPLOYEE_DOCUMENT_TYPES,
+  EXIT_TYPES,
+  FINAL_SETTLEMENT_STATUSES,
+  LIFECYCLE_TASK_CATEGORIES,
+  LIFECYCLE_TASK_PRIORITIES,
+  LIFECYCLE_TASK_STATUSES,
+  addDaysToIsoDate,
+  computeOffboardingProgress,
+  computeOnboardingProgress,
+  evaluateOffboardingClearance,
+  isLifecycleTaskOverdue,
+  type EmployeeDocumentRequest,
+  type EmployeeDocumentStatus,
+  type EmployeeDocumentType,
+  type ExitType,
+  type FinalSettlementStatus,
+  type LifecycleAssigneeRole,
+  type LifecycleChecklistTemplateItem,
+  type LifecycleTask,
+  type LifecycleTaskCategory,
+  type LifecycleTaskPriority,
+  type LifecycleTaskStatus,
+  type LifecycleWorkflowType,
+  type OffboardingClearanceEvaluation,
+  type OffboardingRecord,
+  type OffboardingStatus,
+  type OnboardingDocTemplateItem,
+  type OnboardingRecord,
+  type OnboardingStatus,
+} from '../../shared/lifecycleEngine';
+
 import type { CompanyId, CompanyProfileConfig, SupportedCurrency } from '../../shared/companyConfig';
 import type { LeavePolicyConfig, LeaveType } from '../../shared/leaveAccrualEngine';
 import type {
@@ -120,6 +190,8 @@ export interface TeamLeaderPermissions {
   canViewSalary: boolean;
   canApproveExpenses?: boolean;
   canManageAssets?: boolean;
+  canManageSurveys?: boolean;
+  canManageLifecycle?: boolean;
 }
 
 export interface CompanySettings {
@@ -270,7 +342,15 @@ export interface AttendancePhoto {
 export interface MediaAsset {
   id: string;
   ownerUid: string;
-  assetType: 'company_logo' | 'profile_photo' | 'attachment' | 'expense_receipt' | 'asset_photo';
+  companyId?: CompanyId;
+  assetType:
+    | 'company_logo'
+    | 'profile_photo'
+    | 'attachment'
+    | 'expense_receipt'
+    | 'asset_photo'
+    | 'onboarding_document'
+    | 'lifecycle_attachment';
   fileName: string;
   mimeType: string;
   dataUrl: string;
@@ -317,25 +397,41 @@ export interface AttendanceCorrection {
   createdAt?: unknown;
 }
 
+export type HrNotificationCategory = 'regularization' | 'survey' | 'lifecycle';
+
 export type HrNotificationEventType =
   | 'submitted_confirmation'
   | 'submitted_admin'
   | 'approved'
-  | 'rejected';
+  | 'rejected'
+  | 'onboarding_task_assigned'
+  | 'offboarding_task_assigned'
+  | 'task_deadline_alert'
+  | 'task_overdue'
+  | 'document_requested'
+  | 'document_rejected'
+  | 'onboarding_completed'
+  | 'asset_return_reminder'
+  | 'clearance_pending'
+  | 'survey_launched'
+  | 'survey_deadline';
 
 export interface HrNotification {
   id: string;
-  category: 'regularization';
+  category: HrNotificationCategory;
   eventType: HrNotificationEventType;
-  audienceType: 'user' | 'reviewers';
+  audienceType: 'user' | 'reviewers' | 'company_all' | 'all_active';
   targetUid?: string;
+  targetCompanyId?: CompanyId;
+  targetPage?: AppPage;
   requestId: string;
   employeeId: string;
   employeeCode?: string;
   employeeName: string;
   department: string;
-  attendanceDate: string;
-  requestType: RegularizationRequestType;
+  attendanceDate?: string;
+  requestType?: RegularizationRequestType;
+  deadlineDate?: string;
   title: string;
   message: string;
   note?: string;
@@ -635,6 +731,8 @@ export type AppPage =
   | 'leaves'
   | 'expenses'
   | 'assets'
+  | 'lifecycle'
+  | 'surveys'
   | 'employees'
   | 'payroll'
   | 'celebrations'

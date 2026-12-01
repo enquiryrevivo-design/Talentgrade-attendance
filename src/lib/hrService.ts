@@ -431,6 +431,8 @@ export async function bootstrapCompanyAndAdmin(user: User): Promise<{
         canViewSalary: false,
         canApproveExpenses: false,
         canManageAssets: false,
+        canManageSurveys: false,
+        canManageLifecycle: false,
       },
       updatedBy: user.uid,
     };
@@ -1864,6 +1866,7 @@ export async function deleteAttendancePhoto(photoId: string, actor: Employee): P
 
 export async function uploadMediaAsset(params: {
   ownerUid: string;
+  companyId?: CompanyId;
   assetType: MediaAsset['assetType'];
   fileName: string;
   mimeType: string;
@@ -1871,14 +1874,18 @@ export async function uploadMediaAsset(params: {
 }): Promise<string> {
   const id = makeSafeId('asset');
   try {
-    await setDoc(doc(db, 'mediaAssets', id), {
-      ownerUid: params.ownerUid,
-      assetType: params.assetType,
-      fileName: params.fileName.slice(0, 160),
-      mimeType: params.mimeType.slice(0, 80),
-      dataUrl: params.dataUrl,
-      createdAt: serverTimestamp(),
-    });
+    await setDoc(
+      doc(db, 'mediaAssets', id),
+      cleanObject({
+        ownerUid: params.ownerUid,
+        companyId: params.companyId || undefined,
+        assetType: params.assetType,
+        fileName: params.fileName.slice(0, 160),
+        mimeType: params.mimeType.slice(0, 80),
+        dataUrl: params.dataUrl,
+        createdAt: serverTimestamp(),
+      })
+    );
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `mediaAssets/${id}`);
