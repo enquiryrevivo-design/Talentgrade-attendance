@@ -330,8 +330,8 @@ export function ReportsView() {
           <button
             type="button"
             onClick={() => setCategory('attendance')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-medium ${
-              category === 'attendance' ? 'bg-white dark:bg-zinc-900 shadow-sm text-zinc-950 dark:text-white' : 'text-zinc-600 dark:text-zinc-400'
+            className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+              category === 'attendance' ? 'bg-white dark:bg-zinc-900 shadow-sm text-zinc-950 dark:text-white' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             Attendance Reports
@@ -339,8 +339,8 @@ export function ReportsView() {
           <button
             type="button"
             onClick={() => setCategory('leave')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-medium ${
-              category === 'leave' ? 'bg-white dark:bg-zinc-900 shadow-sm text-zinc-950 dark:text-white' : 'text-zinc-600 dark:text-zinc-400'
+            className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+              category === 'leave' ? 'bg-white dark:bg-zinc-900 shadow-sm text-zinc-950 dark:text-white' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             Leave Reports
@@ -348,8 +348,8 @@ export function ReportsView() {
           <button
             type="button"
             onClick={() => setCategory('employees')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-medium ${
-              category === 'employees' ? 'bg-white dark:bg-zinc-900 shadow-sm text-zinc-950 dark:text-white' : 'text-zinc-600 dark:text-zinc-400'
+            className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+              category === 'employees' ? 'bg-white dark:bg-zinc-900 shadow-sm text-zinc-950 dark:text-white' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             Employee Reports
@@ -358,8 +358,8 @@ export function ReportsView() {
             <button
               type="button"
               onClick={() => setCategory('payroll')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-medium ${
-                category === 'payroll' ? 'bg-white dark:bg-zinc-900 shadow-sm text-zinc-950 dark:text-white' : 'text-zinc-600 dark:text-zinc-400'
+              className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                category === 'payroll' ? 'bg-white dark:bg-zinc-900 shadow-sm text-zinc-950 dark:text-white' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
             >
               Payroll Reports
@@ -456,7 +456,11 @@ export function ReportsView() {
       {/* Report Data Table */}
       <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
         {loading ? (
-          <div className="p-8 h-32 animate-pulse bg-zinc-100 dark:bg-zinc-800" />
+          <div className="p-4 space-y-2.5">
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div key={row} className="h-10 rounded-xl tg-shimmer" />
+            ))}
+          </div>
         ) : category === 'attendance' ? (
           attReportType === 'absent' ? (
             <div className="overflow-x-auto">
@@ -481,7 +485,7 @@ export function ReportsView() {
                     </tr>
                   ) : (
                     absentEmployeesOnDate.map((e) => (
-                      <tr key={e.id}>
+                      <tr key={e.id} className="transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40">
                         <td className="py-3 px-4 font-mono">{e.employeeCode}</td>
                         <td className="py-3 px-4 font-semibold">{e.fullName}</td>
                         <td className="py-3 px-4 whitespace-nowrap"><CompanyBadge companyId={e.companyId} /></td>
@@ -513,7 +517,7 @@ export function ReportsView() {
                 </thead>
                 <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                   {employeeMonthlySummary.map((row) => (
-                    <tr key={row.employee.id}>
+                    <tr key={row.employee.id} className="transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40">
                       <td className="py-3 px-4 font-semibold">
                         {row.employee.fullName} ({row.employee.employeeCode})
                       </td>
@@ -556,7 +560,7 @@ export function ReportsView() {
                     </tr>
                   ) : (
                     filteredAtt.map((r) => (
-                      <tr key={r.id}>
+                      <tr key={r.id} className="transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40">
                         <td className="py-3 px-4 font-mono">{r.date}</td>
                         <td className="py-3 px-4 font-semibold">{r.employeeName}</td>
                         <td className="py-3 px-4 whitespace-nowrap">
@@ -593,7 +597,7 @@ export function ReportsView() {
                 </thead>
                 <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                   {deptEmployees.map((e) => (
-                    <tr key={e.id}>
+                    <tr key={e.id} className="transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40">
                       <td className="py-3 px-4 font-semibold">
                         {e.fullName} ({e.employeeCode})
                       </td>
@@ -616,7 +620,7 @@ export function ReportsView() {
                   .filter((l) => l.status === 'Approved')
                   .reduce((s, l) => s + l.days, 0);
                 return (
-                  <div key={t} className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800">
+                  <div key={t} className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 tg-card-hover">
                     <div className="font-semibold text-sm">{t} Summary</div>
                     <div className="mt-2 space-y-1 text-zinc-600 dark:text-zinc-400">
                       <div>Total Applications: {items.length}</div>
@@ -643,7 +647,7 @@ export function ReportsView() {
                 </thead>
                 <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                   {filteredLeaves.map((l) => (
-                    <tr key={l.id}>
+                    <tr key={l.id} className="transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40">
                       <td className="py-3 px-4 font-semibold">{l.employeeName}</td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         <CompanyBadge companyId={employeeCompanyMap[l.employeeId]} />
@@ -698,7 +702,7 @@ export function ReportsView() {
                     </tr>
                   ) : (
                     deptEmployees.map((e) => (
-                      <tr key={e.id}>
+                      <tr key={e.id} className="transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40">
                         <td className="py-3 px-4 font-mono">{e.employeeCode}</td>
                         <td className="py-3 px-4">
                           <div className="font-semibold">{e.fullName}</div>
@@ -765,7 +769,7 @@ export function ReportsView() {
                     filteredPayrolls.map((p) => {
                       const cur = p.currency || 'INR';
                       return (
-                        <tr key={p.id}>
+                        <tr key={p.id} className="transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40">
                           <td className="py-3 px-4 font-semibold">
                             {p.employeeName} ({p.employeeCode})
                           </td>

@@ -1,4 +1,4 @@
-/* TalentGrade Workforce Portal — Service Worker Web Push & Deep-Link Handler */
+/* TalentGrade Workforce Portal - Service Worker Web Push & Deep-Link Handler */
 
 self.addEventListener('push', (event) => {
   let payload = {

@@ -577,10 +577,10 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
           <button
             type="button"
             onClick={() => setViewMode('list')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
               viewMode === 'list'
                 ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             <ListIcon className="w-3.5 h-3.5" />
@@ -589,10 +589,10 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
           <button
             type="button"
             onClick={() => setViewMode('calendar')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
               viewMode === 'calendar'
                 ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             <CalendarIcon className="w-3.5 h-3.5" />
@@ -601,10 +601,10 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
           <button
             type="button"
             onClick={() => setViewMode('analytics')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
               viewMode === 'analytics'
                 ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             <BarChart3 className="w-3.5 h-3.5" />
@@ -630,7 +630,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <h2 className="text-sm font-semibold">
-              Monthly Attendance Calendar — {calendarTargetEmp.fullName} ({calendarTargetSchedule.timezone})
+              Monthly Attendance Calendar - {calendarTargetEmp.fullName} ({calendarTargetSchedule.timezone})
             </h2>
             {canEditAttendance && (
               <span className="text-xs text-zinc-500">Click any date to edit attendance</span>
@@ -676,7 +676,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
                       notes: rec?.notes || '',
                     });
                   }}
-                  className={`h-16 rounded-xl border p-1.5 flex flex-col justify-between text-left transition-colors ${
+                  className={`h-16 rounded-xl border p-1.5 flex flex-col justify-between text-left transition-all duration-150 ${
                     rec?.status === 'Present'
                       ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50/60 dark:bg-emerald-950/30'
                       : rec?.status === 'Late'
@@ -686,7 +686,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
                       : rec?.status === 'Leave'
                       ? 'border-sky-200 dark:border-sky-900 bg-sky-50/60 dark:bg-sky-950/30'
                       : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'
-                  } ${canEditAttendance ? 'hover:border-[#B5121B] cursor-pointer' : 'cursor-default'}`}
+                  } ${canEditAttendance ? 'hover:border-[#B5121B] hover:scale-[1.03] cursor-pointer' : 'cursor-default'}`}
                 >
                   <span className="text-xs font-semibold tabular-nums">{day}</span>
                   <span className="text-[10px] truncate text-zinc-600 dark:text-zinc-300">
@@ -703,9 +703,10 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
       {viewMode === 'list' && (
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
           {loading ? (
-            <div className="p-6 space-y-3">
-              <div className="h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
-              <div className="h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
+            <div className="p-5 space-y-3">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-11 rounded-xl tg-shimmer" />
+              ))}
             </div>
           ) : filteredRecords.length === 0 ? (
             <div className="p-10 text-center space-y-2">
@@ -734,7 +735,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
                     const targetSchedule = getEffectiveSchedule(targetEmp, settings);
                     const recTz = rec.timezone || targetSchedule.timezone;
                     return (
-                      <tr key={rec.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40">
+                      <tr key={rec.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors">
                         <td className="py-3 px-4 font-mono tabular-nums whitespace-nowrap">{rec.date}</td>
                         {isPrivileged && (
                           <td className="py-3 px-4">
@@ -791,7 +792,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
                                 type="button"
                                 onClick={() =>
                                   setMapModal({
-                                    label: `${rec.employeeName} — Punch In (${rec.date})`,
+                                    label: `${rec.employeeName} - Punch In (${rec.date})`,
                                     lat: rec.punchInLat!,
                                     lng: rec.punchInLng!,
                                     accuracy: rec.punchInAccuracy,
@@ -1206,8 +1207,8 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
 
       {/* Private Attendance Photo Viewer Modal */}
       {photoModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
+          <div className="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl tg-modal-panel">
             <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
               <div>
                 <h3 className="text-sm font-semibold">
@@ -1269,8 +1270,8 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
 
       {/* GPS Location Map Modal */}
       {mapModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
+          <div className="w-full max-w-xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl tg-modal-panel">
             <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
               <div>
                 <h3 className="text-sm font-semibold">{mapModal.label}</h3>
@@ -1310,10 +1311,10 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
 
       {/* Submit Attendance Regularization Modal */}
       {regModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto tg-modal-backdrop">
           <form
             onSubmit={handleRegularizationSubmit}
-            className="w-full max-w-lg bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl my-auto"
+            className="w-full max-w-lg bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl my-auto tg-modal-panel"
           >
             <div className="flex items-center justify-between">
               <div>
@@ -1485,10 +1486,10 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
 
       {/* Direct Admin Edit Attendance Modal */}
       {editModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <form
             onSubmit={handleDirectEditSave}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl tg-modal-panel"
           >
             <div className="flex items-center justify-between">
               <div>

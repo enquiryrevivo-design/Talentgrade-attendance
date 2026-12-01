@@ -229,13 +229,13 @@ export function WorkingHoursAnalytics({
 
       {/* Summary KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Total Hours</div>
           <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-zinc-950 dark:text-zinc-100">
             {formatMinutesAsHoursLabel(analytics.summary.totalMinutes)}
           </div>
         </div>
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Avg Daily Hours</div>
           <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-zinc-950 dark:text-zinc-100">
             {analytics.summary.workingDaysRecorded > 0
@@ -243,13 +243,13 @@ export function WorkingHoursAnalytics({
               : '—'}
           </div>
         </div>
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Days Worked</div>
           <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-emerald-700 dark:text-emerald-400">
             {analytics.summary.workingDaysRecorded}
           </div>
         </div>
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Highest Day</div>
           <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-zinc-950 dark:text-zinc-100">
             {analytics.summary.highestDay
@@ -262,7 +262,7 @@ export function WorkingHoursAnalytics({
             </div>
           )}
         </div>
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Lowest Day</div>
           <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-zinc-950 dark:text-zinc-100">
             {analytics.summary.lowestDay
@@ -275,13 +275,13 @@ export function WorkingHoursAnalytics({
             </div>
           )}
         </div>
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Late Arrivals</div>
           <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-amber-600 dark:text-amber-400">
             {analytics.summary.lateArrivalsCount}
           </div>
         </div>
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Missing / Incomplete</div>
           <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-[#B5121B] dark:text-red-400">
             {analytics.summary.missingAttendanceCount + analytics.summary.incompleteRecordsCount}
@@ -321,6 +321,7 @@ export function WorkingHoursAnalytics({
         <div className="w-full overflow-x-auto">
           {chartMode === 'daily' && (
             <svg
+              key={`daily-${preset}-${startDate}-${endDate}`}
               viewBox={`0 0 ${svgWidth} ${svgHeight}`}
               className="w-full min-w-[520px] h-auto select-none"
               role="img"
@@ -388,7 +389,7 @@ export function WorkingHoursAnalytics({
                 return (
                   <g
                     key={pt.date}
-                    className="cursor-pointer"
+                    className="cursor-pointer group"
                     onMouseEnter={() => setSelectedDate(pt.date)}
                     onClick={() => setSelectedDate(pt.date)}
                   >
@@ -409,6 +410,8 @@ export function WorkingHoursAnalytics({
                       opacity={isSelected ? 1 : pt.hasValidDuration ? 0.85 : 0.45}
                       stroke={isSelected ? '#09090B' : 'none'}
                       strokeWidth={isSelected ? 1.5 : 0}
+                      className="tg-bar-grow transition-opacity duration-150 group-hover:opacity-100"
+                      style={{ animationDelay: `${Math.min(idx * 12, 260)}ms` }}
                     />
                     {showTick && (
                       <text
@@ -428,6 +431,7 @@ export function WorkingHoursAnalytics({
 
           {chartMode === 'weekly' && (
             <svg
+              key={`weekly-${preset}-${startDate}-${endDate}`}
               viewBox={`0 0 ${svgWidth} ${svgHeight}`}
               className="w-full min-w-[520px] h-auto select-none"
               role="img"
@@ -465,7 +469,7 @@ export function WorkingHoursAnalytics({
                 return (
                   <g
                     key={wk.weekStart}
-                    className="cursor-pointer"
+                    className="cursor-pointer group"
                     onMouseEnter={() => setSelectedWeekKey(wk.weekStart)}
                     onClick={() => setSelectedWeekKey(wk.weekStart)}
                   >
@@ -479,6 +483,8 @@ export function WorkingHoursAnalytics({
                       opacity={isSelected ? 1 : 0.8}
                       stroke={isSelected ? '#09090B' : 'none'}
                       strokeWidth={isSelected ? 1.5 : 0}
+                      className="tg-bar-grow transition-opacity duration-150 group-hover:opacity-100"
+                      style={{ animationDelay: `${Math.min(idx * 45, 240)}ms` }}
                     />
                     <text
                       x={x + barW / 2}
@@ -504,6 +510,7 @@ export function WorkingHoursAnalytics({
 
           {chartMode === 'monthly' && (
             <svg
+              key={`monthly-${preset}-${startDate}-${endDate}`}
               viewBox={`0 0 ${svgWidth} ${svgHeight}`}
               className="w-full min-w-[520px] h-auto select-none"
               role="img"
@@ -541,7 +548,7 @@ export function WorkingHoursAnalytics({
                 return (
                   <g
                     key={mo.month}
-                    className="cursor-pointer"
+                    className="cursor-pointer group"
                     onMouseEnter={() => setSelectedMonthKey(mo.month)}
                     onClick={() => setSelectedMonthKey(mo.month)}
                   >
@@ -552,10 +559,11 @@ export function WorkingHoursAnalytics({
                       height={barH}
                       rx={4}
                       fill="#18181B"
-                      className="dark:fill-zinc-100"
+                      className="dark:fill-zinc-100 tg-bar-grow transition-opacity duration-150 group-hover:opacity-100"
                       opacity={isSelected ? 1 : 0.8}
                       stroke={isSelected ? '#B5121B' : 'none'}
                       strokeWidth={isSelected ? 2 : 0}
+                      style={{ animationDelay: `${Math.min(idx * 55, 240)}ms` }}
                     />
                     <text
                       x={x + barW / 2}

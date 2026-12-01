@@ -356,8 +356,8 @@ export function AttachmentUploadField({
 
       {/* Camera Capture Sub-Modal */}
       {cameraOpen && (
-        <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl">
+        <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
+          <div className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl tg-modal-panel">
             <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <span className="text-sm font-semibold">Capture {label}</span>
               <button
@@ -497,8 +497,8 @@ export function MediaPreviewModal({ assetId, title = 'Attachment Preview', onClo
   const isPdf = asset?.mimeType === 'application/pdf';
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-3xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
+      <div className="w-full max-w-3xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col tg-modal-panel">
         <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold truncate">{title}</h3>
@@ -531,9 +531,12 @@ export function MediaPreviewModal({ assetId, title = 'Attachment Preview', onClo
 
         <div className="p-4 flex-1 overflow-auto bg-zinc-100 dark:bg-zinc-950 flex items-center justify-center min-h-[320px]">
           {loading ? (
-            <div className="flex flex-col items-center gap-2 text-xs text-zinc-500">
-              <Loader2 className="w-6 h-6 animate-spin text-[#B5121B]" />
-              <span>Loading attachment...</span>
+            <div className="w-full max-w-lg space-y-3 p-4">
+              <div className="h-56 w-full rounded-xl tg-shimmer" />
+              <div className="flex items-center justify-center gap-2 text-xs text-zinc-500">
+                <Loader2 className="w-4 h-4 animate-spin text-[#B5121B]" />
+                <span>Loading attachment...</span>
+              </div>
             </div>
           ) : !asset ? (
             <div className="text-xs text-zinc-500 text-center py-8">

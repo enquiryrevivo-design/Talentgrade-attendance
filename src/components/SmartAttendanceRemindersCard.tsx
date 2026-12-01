@@ -214,7 +214,7 @@ export function SmartAttendanceRemindersCard({
             </h2>
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-2xl">
-            Receive genuine browser push notifications for shift punch-in ({schedule.officeStartTime}), punch-out ({schedule.officeEndTime}), and missed attendance follow-ups in {schedule.timezone} — even when tabs are closed.
+            Receive genuine browser push notifications for shift punch-in ({schedule.officeStartTime}), punch-out ({schedule.officeEndTime}), and missed attendance follow-ups in {schedule.timezone} - even when tabs are closed.
           </p>
         </div>
 

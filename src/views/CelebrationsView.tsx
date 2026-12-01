@@ -244,7 +244,7 @@ export function CelebrationsView() {
     return (
       <div
         key={`${occ.notificationId}_${occ.celebrationDate}`}
-        className={`p-4 rounded-2xl border bg-white dark:bg-zinc-900 flex flex-col justify-between gap-3 ${
+        className={`p-4 rounded-2xl border bg-white dark:bg-zinc-900 tg-card-hover flex flex-col justify-between gap-3 ${
           isToday
             ? 'border-[#B5121B]/60 ring-1 ring-[#B5121B]/20'
             : 'border-zinc-200 dark:border-zinc-800'
@@ -343,10 +343,10 @@ export function CelebrationsView() {
                 key={t.id}
                 type="button"
                 onClick={() => setViewMode(t.id)}
-                className={`px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5 ${
+                className={`px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition-colors ${
                   viewMode === t.id
                     ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 shadow-sm'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -648,7 +648,7 @@ export function CelebrationsView() {
                 return (
                   <div
                     key={w.id}
-                    className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-start justify-between gap-4"
+                    className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover flex items-start justify-between gap-4"
                   >
                     <div className="flex items-start gap-3 min-w-0">
                       {authorAvatar ? (

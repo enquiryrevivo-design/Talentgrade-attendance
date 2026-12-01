@@ -469,10 +469,10 @@ export function ExpensesView() {
           <button
             type="button"
             onClick={() => setTab('my')}
-            className={`px-4 py-2 rounded-lg font-medium ${
+            className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               tab === 'my'
                 ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             My Claims ({myExpenses.length})
@@ -480,10 +480,10 @@ export function ExpensesView() {
           <button
             type="button"
             onClick={() => setTab('approvals')}
-            className={`px-4 py-2 rounded-lg font-medium inline-flex items-center gap-2 ${
+            className={`px-4 py-2 rounded-lg font-medium inline-flex items-center gap-2 transition-colors ${
               tab === 'approvals'
                 ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             {isSuperAdmin ? 'All Company Claims' : 'Company Approvals'} ({expenses.length})
@@ -498,7 +498,7 @@ export function ExpensesView() {
 
       {/* Multi-Currency KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
             {tab === 'my' ? 'Total Submitted' : 'Total Claims'}
           </div>
@@ -511,7 +511,7 @@ export function ExpensesView() {
           </div>
         </div>
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Pending</div>
           <div className="text-lg font-bold font-mono tabular-nums mt-1 text-amber-600 dark:text-amber-400">
             {pendingItems.length}
@@ -521,7 +521,7 @@ export function ExpensesView() {
           </div>
         </div>
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Approved (Unpaid)</div>
           <div className="text-lg font-bold font-mono tabular-nums mt-1 text-sky-600 dark:text-sky-400">
             {approvedItems.length}
@@ -531,7 +531,7 @@ export function ExpensesView() {
           </div>
         </div>
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Paid Reimbursements</div>
           <div className="text-lg font-bold font-mono tabular-nums mt-1 text-emerald-600 dark:text-emerald-400">
             {paidItems.length}
@@ -541,7 +541,7 @@ export function ExpensesView() {
           </div>
         </div>
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Rejected</div>
           <div className="text-lg font-bold font-mono tabular-nums mt-1 text-[#B5121B] dark:text-red-400">
             {rejectedItems.length}
@@ -551,7 +551,7 @@ export function ExpensesView() {
           </div>
         </div>
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
             Monthly ({monthFilter || currentMonthStr})
           </div>
@@ -565,7 +565,7 @@ export function ExpensesView() {
       {/* Company-wise Breakdown (for Admins) */}
       {tab === 'approvals' && isSuperAdmin && (
         <div className="grid sm:grid-cols-2 gap-3">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-3 tg-card-hover">
             <div>
               <CompanyBadge companyId="talentgrade" />
               <div className="text-[11px] text-zinc-500 mt-1.5">
@@ -577,7 +577,7 @@ export function ExpensesView() {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-3 tg-card-hover">
             <div>
               <CompanyBadge companyId="mygrade" />
               <div className="text-[11px] text-zinc-500 mt-1.5">
@@ -704,9 +704,10 @@ export function ExpensesView() {
       {/* Claims Table */}
       <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
         {loading ? (
-          <div className="p-6 space-y-3">
-            <div className="h-12 rounded-lg bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
-            <div className="h-12 rounded-lg bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
+          <div className="p-5 space-y-3">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-12 rounded-xl tg-shimmer" />
+            ))}
           </div>
         ) : scopedExpenses.length === 0 ? (
           <div className="p-12 text-center space-y-2">
@@ -741,7 +742,7 @@ export function ExpensesView() {
                   const canPay = c.status === 'Approved' && canActOnClaim(c);
 
                   return (
-                    <tr key={c.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 align-top">
+                    <tr key={c.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors align-top">
                       <td className="py-3 px-4 font-mono whitespace-nowrap">{c.expenseDate}</td>
                       {tab === 'approvals' && (
                         <td className="py-3 px-4">
@@ -888,10 +889,10 @@ export function ExpensesView() {
 
       {/* Submit / Edit Expense Modal */}
       {formOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <form
             onSubmit={handleSubmitClaim}
-            className="w-full max-w-lg bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col"
+            className="w-full max-w-lg bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col tg-modal-panel"
           >
             <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <div>
@@ -1030,10 +1031,10 @@ export function ExpensesView() {
 
       {/* Approve / Reject Modal */}
       {reviewModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <form
             onSubmit={handleConfirmReview}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl tg-modal-panel"
           >
             <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <h3 className="text-base font-semibold">
@@ -1104,10 +1105,10 @@ export function ExpensesView() {
 
       {/* Mark Paid Modal */}
       {payoutModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <form
             onSubmit={handleConfirmPaid}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl tg-modal-panel"
           >
             <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <h3 className="text-base font-semibold">Mark Reimbursement Paid</h3>
@@ -1166,8 +1167,8 @@ export function ExpensesView() {
 
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl text-xs">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
+          <div className="w-full max-w-sm bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl text-xs tg-modal-panel">
             <h3 className="text-base font-semibold">Delete Expense Claim?</h3>
             <p className="text-zinc-600 dark:text-zinc-300">
               Delete claim for{' '}

@@ -92,6 +92,9 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
 
   return (
     <div className="min-h-screen bg-zinc-100 dark:bg-zinc-950 text-zinc-950 dark:text-zinc-100 flex flex-col lg:flex-row">
+      {/* Subtle Top Corporate Accent Hairline */}
+      <div className="fixed top-0 inset-x-0 h-[2px] tg-gradient-accent z-40 pointer-events-none" />
+
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-800 z-30">
         <div className="px-5 py-5 border-b border-zinc-200 dark:border-zinc-800">
@@ -110,13 +113,17 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
               <button
                 key={item.id}
                 onClick={() => onNavigate(item.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
+                className={`group w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-all duration-150 ${
                   active
-                    ? 'bg-zinc-950 text-white dark:bg-white dark:text-black'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-zinc-100'
+                    ? 'bg-zinc-950 text-white dark:bg-white dark:text-black shadow-sm'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-zinc-100 hover:translate-x-0.5'
                 }`}
               >
-                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#B5121B] dark:text-[#B5121B]' : ''}`} />
+                <Icon
+                  className={`w-4 h-4 shrink-0 transition-transform duration-150 group-hover:scale-105 ${
+                    active ? 'text-[#B5121B] dark:text-[#B5121B]' : ''
+                  }`}
+                />
                 <span className="flex-1 text-left">{item.label}</span>
                 {item.id === 'attendance' && canReviewRegularizations && pendingRegularizationCount > 0 && (
                   <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#B5121B] text-white text-[10px] font-bold font-mono tabular-nums inline-flex items-center justify-center">
@@ -213,7 +220,9 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
           </div>
           <NotificationBell onNavigate={onNavigate} align="right" />
         </div>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">{children}</div>
+        <div key={activePage} className="tg-page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
+          {children}
+        </div>
       </main>
 
       {/* Mobile Fixed Bottom Tab Bar */}
@@ -253,8 +262,8 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
 
       {/* Mobile Slide-Up Menu Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end">
-          <div className="w-full bg-white dark:bg-zinc-900 rounded-t-3xl border-t border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
+        <div className="lg:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end tg-modal-backdrop">
+          <div className="w-full bg-white dark:bg-zinc-900 rounded-t-3xl border-t border-zinc-200 dark:border-zinc-800 p-5 space-y-4 tg-drawer-bottom">
             <div className="flex items-center justify-between">
               <div>
                 <div className="font-semibold text-sm text-zinc-950 dark:text-zinc-100">{employee.fullName}</div>

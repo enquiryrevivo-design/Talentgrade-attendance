@@ -42,7 +42,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={t.id}
             role="status"
-            className={`pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl border bg-white dark:bg-zinc-900 shadow-lg text-sm transition-all ${
+            className={`tg-toast-enter pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl border bg-white dark:bg-zinc-900 shadow-lg text-sm transition-all ${
               t.tone === 'success'
                 ? 'border-emerald-200 dark:border-emerald-800 text-zinc-950 dark:text-zinc-100'
                 : t.tone === 'error'

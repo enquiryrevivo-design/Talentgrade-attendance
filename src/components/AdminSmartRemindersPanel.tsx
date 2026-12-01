@@ -102,7 +102,7 @@ export function AdminSmartRemindersPanel({
     <div className="space-y-6">
       {/* Live Overview Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Subscribed Staff</div>
           <div className="text-xl font-bold font-mono tabular-nums mt-1">
             {overview?.subscribedEmployeesCount ?? 0}
@@ -113,7 +113,7 @@ export function AdminSmartRemindersPanel({
           </div>
         </div>
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Active Push Devices</div>
           <div className="text-xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
             {overview?.activeDeviceSubscriptions ?? 0}
@@ -123,7 +123,7 @@ export function AdminSmartRemindersPanel({
           </div>
         </div>
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Delivered Today (UTC)</div>
           <div className="text-xl font-bold font-mono tabular-nums mt-1">{overview?.sentToday ?? 0}</div>
           <div className="text-[11px] text-zinc-500 mt-0.5 flex items-center gap-1">
@@ -132,7 +132,7 @@ export function AdminSmartRemindersPanel({
           </div>
         </div>
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Failed / Expired Today</div>
           <div className="text-xl font-bold font-mono tabular-nums text-[#B5121B] dark:text-red-400 mt-1">
             {overview?.failedToday ?? 0}
@@ -153,7 +153,7 @@ export function AdminSmartRemindersPanel({
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold text-zinc-950 dark:text-zinc-100">
               <BellRing className="w-4 h-4 text-[#B5121B]" />
-              Smart Attendance Reminders — Company Configuration
+              Smart Attendance Reminders - Company Configuration
             </div>
             <p className="text-zinc-500 dark:text-zinc-400 mt-0.5">
               Evaluated continuously on the server using each employee&apos;s individual schedule, timezone, holidays, and approved leaves.
@@ -471,9 +471,15 @@ export function AdminSmartRemindersPanel({
         </div>
 
         <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
-          {filteredLogs.length === 0 ? (
+          {loadingHistory && filteredLogs.length === 0 ? (
+            <div className="p-4 space-y-2.5">
+              {[0, 1, 2, 3].map((row) => (
+                <div key={row} className="h-10 rounded-lg tg-shimmer" />
+              ))}
+            </div>
+          ) : filteredLogs.length === 0 ? (
             <div className="p-8 text-center text-zinc-500">
-              {loadingHistory ? 'Loading delivery logs...' : 'No reminder delivery logs recorded yet.'}
+              No reminder delivery logs recorded yet.
             </div>
           ) : (
             <table className="w-full text-left border-collapse">

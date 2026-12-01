@@ -473,7 +473,7 @@ export function PayrollView() {
         if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
         setPdfPreviewUrl(url);
         setPreviewRecord(payslip);
-        setPreviewTitle(`${payslip.employeeName} — ${payslip.month}`);
+        setPreviewTitle(`${payslip.employeeName} - ${payslip.month}`);
       } else {
         const filename = formatPayslipPdfFilename(payslip);
         const a = document.createElement('a');
@@ -509,7 +509,11 @@ export function PayrollView() {
 
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
           {loading ? (
-            <div className="p-6 h-24 animate-pulse bg-zinc-100 dark:bg-zinc-800" />
+            <div className="p-5 space-y-3">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-14 rounded-xl tg-shimmer" />
+              ))}
+            </div>
           ) : myPayslips.length === 0 ? (
             <div className="p-10 text-center space-y-2">
               <FileText className="w-8 h-8 text-zinc-300 dark:text-zinc-700 mx-auto" />
@@ -563,8 +567,8 @@ export function PayrollView() {
         </section>
 
         {pdfPreviewUrl && (
-          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="w-full max-w-4xl h-[88vh] bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden">
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
+            <div className="w-full max-w-4xl h-[88vh] bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden tg-modal-panel">
               <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-semibold truncate">{previewTitle}</span>
                 <div className="flex items-center gap-2">
@@ -696,10 +700,10 @@ export function PayrollView() {
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap ${
+                className={`px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                   tab === t.id
                     ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 shadow-sm'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                 }`}
               >
                 {t.label}
@@ -1104,7 +1108,8 @@ export function PayrollView() {
           </div>
 
           {/* Right: Live Net Calculation & Actions */}
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-5 h-fit">
+          <div className="relative overflow-hidden bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-5 h-fit">
+            <div className="absolute inset-x-0 top-0 h-[2px] tg-gradient-accent" aria-hidden="true" />
             <div>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-display font-semibold">Payroll Summary</h2>
@@ -1210,7 +1215,7 @@ export function PayrollView() {
               >
                 {filteredEmployees.map((e) => (
                   <option key={e.id} value={e.id}>
-                    {e.fullName} ({e.employeeCode}) — {getCompanyShortName(e.companyId)} · {e.department} · {e.location || 'India'}
+                    {e.fullName} ({e.employeeCode}) - {getCompanyShortName(e.companyId)} · {e.department} · {e.location || 'India'}
                   </option>
                 ))}
               </select>
@@ -1488,10 +1493,10 @@ export function PayrollView() {
 
       {/* Bulk Generate Payslips Modal */}
       {bulkOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <form
             onSubmit={handleBulkGenerate}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden text-xs"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden text-xs tg-modal-panel"
           >
             <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <h3 className="text-base font-semibold">Bulk Generate Monthly Payroll</h3>
@@ -1567,10 +1572,10 @@ export function PayrollView() {
 
       {/* Server PDF Preview Modal */}
       {pdfPreviewUrl && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-4xl h-[88vh] bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
+          <div className="w-full max-w-4xl h-[88vh] bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden tg-modal-panel">
             <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-semibold truncate">Payslip PDF Preview — {previewTitle}</span>
+              <span className="text-sm font-semibold truncate">Payslip PDF Preview - {previewTitle}</span>
               <div className="flex items-center gap-2">
                 <a
                   href={pdfPreviewUrl}

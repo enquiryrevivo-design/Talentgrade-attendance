@@ -847,9 +847,10 @@ export function EmployeesView() {
       {/* Directory Table */}
       <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
         {loading ? (
-          <div className="p-6 space-y-3">
-            <div className="h-12 rounded-lg bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
-            <div className="h-12 rounded-lg bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
+          <div className="p-5 space-y-3">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-12 rounded-xl tg-shimmer" />
+            ))}
           </div>
         ) : filtered.length === 0 ? (
           <div className="p-10 text-center text-xs text-zinc-500">No matching employees found.</div>
@@ -873,7 +874,7 @@ export function EmployeesView() {
                   const effective = getEffectiveSchedule(emp, settings);
                   const avatar = photoUrls[emp.id];
                   return (
-                    <tr key={emp.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40">
+                    <tr key={emp.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
                           {avatar ? (
@@ -974,10 +975,10 @@ export function EmployeesView() {
 
       {/* Create Employee Modal */}
       {createOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <form
             onSubmit={handleCreateSubmit}
-            className="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col"
+            className="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col tg-modal-panel"
           >
             <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
               <h3 className="text-base font-semibold">Create TalentGrade Employee</h3>
@@ -1029,8 +1030,8 @@ export function EmployeesView() {
                   <option value="" disabled>
                     Select company (TalentGrade or MyGrade)...
                   </option>
-                  <option value="talentgrade">TalentGrade — TalentGrade HR Services Pvt Ltd</option>
-                  <option value="mygrade">MyGrade — MyGrade Learning Pvt Ltd (INR only)</option>
+                  <option value="talentgrade">TalentGrade - TalentGrade HR Services Pvt Ltd</option>
+                  <option value="mygrade">MyGrade - MyGrade Learning Pvt Ltd (INR only)</option>
                 </select>
               </div>
 
@@ -1523,8 +1524,8 @@ export function EmployeesView() {
 
       {/* Employee Profile Inspector Drawer */}
       {selectedEmp && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-end">
-          <div className="w-full max-w-2xl h-full bg-white dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-800 flex flex-col shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-end tg-modal-backdrop">
+          <div className="w-full max-w-2xl h-full bg-white dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-800 flex flex-col shadow-2xl tg-drawer-right">
             <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 {photoUrls[selectedEmp.id] ? (
@@ -1560,7 +1561,7 @@ export function EmployeesView() {
                   key={tab}
                   type="button"
                   onClick={() => setProfileTab(tab as typeof profileTab)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium capitalize whitespace-nowrap ${
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium capitalize whitespace-nowrap transition-colors ${
                     profileTab === tab
                       ? 'bg-black dark:bg-white text-white dark:text-black'
                       : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
@@ -2493,12 +2494,12 @@ export function EmployeesView() {
 
       {/* Delete Employee Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-employee-title"
-            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden tg-modal-panel"
           >
             <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-[#B5121B] dark:text-red-400">

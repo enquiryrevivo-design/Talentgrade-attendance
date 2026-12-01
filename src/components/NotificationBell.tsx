@@ -117,11 +117,11 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label={`Portal notifications (${totalUnread} unread)`}
-        className="relative min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+        className="group relative min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-600 transition-all"
       >
-        <Bell className="w-4 h-4" />
+        <Bell className="w-4 h-4 transition-transform duration-150 group-hover:rotate-6" />
         {totalUnread > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#B5121B] text-white text-[10px] font-bold font-mono tabular-nums flex items-center justify-center">
+          <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#B5121B] text-white text-[10px] font-bold font-mono tabular-nums flex items-center justify-center shadow-sm">
             {totalUnread > 99 ? '99+' : totalUnread}
           </span>
         )}
@@ -129,7 +129,7 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
 
       {open && (
         <div
-          className={`absolute ${
+          className={`tg-dropdown-enter absolute ${
             align === 'left' ? 'left-0' : 'right-0'
           } mt-2 w-[330px] sm:w-[390px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl z-50 overflow-hidden`}
         >
@@ -211,7 +211,7 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
             {displayList.length === 0 ? (
               <div className="p-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
                 {tab === 'unread'
-                  ? 'All caught up — no unread notifications.'
+                  ? 'All caught up - no unread notifications.'
                   : 'No notification history recorded yet.'}
               </div>
             ) : (

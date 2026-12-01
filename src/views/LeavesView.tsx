@@ -483,7 +483,7 @@ export function LeavesView() {
 
       {/* Personal Leave Summary Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 space-y-1">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 space-y-1 tg-card-hover">
           <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
             <span>Sick Leave (SL)</span>
             <span className="font-mono">{mySummary?.currentYear || todayStr.slice(0, 4)}</span>
@@ -495,7 +495,7 @@ export function LeavesView() {
           </div>
         </div>
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 space-y-1">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 space-y-1 tg-card-hover">
           <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
             <span>Casual Leave (CL)</span>
             <span className="font-mono">Carry Fwd: {employee.carryForwardBalance}d</span>
@@ -506,7 +506,7 @@ export function LeavesView() {
           </div>
         </div>
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 space-y-1">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 space-y-1 tg-card-hover">
           <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
             <span>CL Eligibility &amp; Queue</span>
             <button
@@ -647,10 +647,10 @@ export function LeavesView() {
             <button
               type="button"
               onClick={() => setAdminTab('requests')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap ${
+              className={`px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                 adminTab === 'requests'
                   ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 shadow-sm'
-                  : 'text-zinc-600 dark:text-zinc-400'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
             >
               Leave Requests ({leaves.length})
@@ -658,10 +658,10 @@ export function LeavesView() {
             <button
               type="button"
               onClick={() => setAdminTab('balances')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap ${
+              className={`px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                 adminTab === 'balances'
                   ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 shadow-sm'
-                  : 'text-zinc-600 dark:text-zinc-400'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
             >
               Balances &amp; Accrual Ledger ({employees.length})
@@ -754,9 +754,10 @@ export function LeavesView() {
           {/* Leave Applications List */}
           <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
             {loading ? (
-              <div className="p-6 space-y-3">
-                <div className="h-12 rounded-lg bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
-                <div className="h-12 rounded-lg bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
+              <div className="p-5 space-y-3">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="h-14 rounded-xl tg-shimmer" />
+                ))}
               </div>
             ) : filteredLeaves.length === 0 ? (
               <div className="p-10 text-center space-y-2">
@@ -1072,10 +1073,10 @@ export function LeavesView() {
 
       {/* Apply for Leave Modal */}
       {applyOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <form
             onSubmit={handleApplySubmit}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl tg-modal-panel"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold">Apply for Leave</h3>
@@ -1096,8 +1097,8 @@ export function LeavesView() {
                   onChange={(e) => setLeaveType(e.target.value as LeaveType)}
                   className="w-full min-h-[42px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
                 >
-                  <option value="CL">Casual Leave (CL) — Balance: {employee.casualLeaveBalance}d</option>
-                  <option value="SL">Sick Leave (SL) — Balance: {employee.sickLeaveBalance}d</option>
+                  <option value="CL">Casual Leave (CL) - Balance: {employee.casualLeaveBalance}d</option>
+                  <option value="SL">Sick Leave (SL) - Balance: {employee.sickLeaveBalance}d</option>
                   <option value="LWP">Unpaid Leave (LWP)</option>
                 </select>
               </div>
@@ -1202,10 +1203,10 @@ export function LeavesView() {
 
       {/* Manual Leave Balance Adjustment Modal (Super Admin Only) */}
       {adjustTarget && isSuperAdmin && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <form
             onSubmit={handleAdjustSubmit}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl text-xs"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 shadow-2xl text-xs tg-modal-panel"
           >
             <div className="flex items-center justify-between">
               <div>
@@ -1238,8 +1239,8 @@ export function LeavesView() {
                   }}
                   className="w-full min-h-[42px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
                 >
-                  <option value="SL">Sick Leave (SL) — Current: {adjustTarget.sickLeaveBalance}d</option>
-                  <option value="CL">Casual Leave (CL) — Current: {adjustTarget.casualLeaveBalance}d</option>
+                  <option value="SL">Sick Leave (SL) - Current: {adjustTarget.sickLeaveBalance}d</option>
+                  <option value="CL">Casual Leave (CL) - Current: {adjustTarget.casualLeaveBalance}d</option>
                 </select>
               </div>
 

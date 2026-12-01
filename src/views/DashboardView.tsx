@@ -269,7 +269,8 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
       </div>
 
       {/* Prominent Attendance Punch Card */}
-      <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-6">
+      <section className="relative overflow-hidden bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-6">
+        <div className="absolute inset-x-0 top-0 h-[2px] tg-gradient-accent" aria-hidden="true" />
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
@@ -284,21 +285,33 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             <div className="grid grid-cols-3 gap-4 sm:gap-8 pt-1">
               <div>
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">Punch In</div>
-                <div className="text-lg sm:text-xl font-semibold font-mono tabular-nums text-zinc-950 dark:text-zinc-100 mt-0.5">
-                  {formatTimeDisplay(myTodayRecord?.punchInTime, myTodayRecord?.timezone || schedule.timezone)}
-                </div>
+                {loading ? (
+                  <div className="h-6 w-20 rounded-md tg-shimmer mt-1.5" />
+                ) : (
+                  <div className="text-lg sm:text-xl font-semibold font-mono tabular-nums text-zinc-950 dark:text-zinc-100 mt-0.5">
+                    {formatTimeDisplay(myTodayRecord?.punchInTime, myTodayRecord?.timezone || schedule.timezone)}
+                  </div>
+                )}
               </div>
               <div>
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">Punch Out</div>
-                <div className="text-lg sm:text-xl font-semibold font-mono tabular-nums text-zinc-950 dark:text-zinc-100 mt-0.5">
-                  {formatTimeDisplay(myTodayRecord?.punchOutTime, myTodayRecord?.timezone || schedule.timezone)}
-                </div>
+                {loading ? (
+                  <div className="h-6 w-20 rounded-md tg-shimmer mt-1.5" />
+                ) : (
+                  <div className="text-lg sm:text-xl font-semibold font-mono tabular-nums text-zinc-950 dark:text-zinc-100 mt-0.5">
+                    {formatTimeDisplay(myTodayRecord?.punchOutTime, myTodayRecord?.timezone || schedule.timezone)}
+                  </div>
+                )}
               </div>
               <div>
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">Working Time</div>
-                <div className="text-lg sm:text-xl font-semibold font-mono tabular-nums text-zinc-950 dark:text-zinc-100 mt-0.5">
-                  {myTodayRecord?.workingMinutes ? formatDurationMinutes(myTodayRecord.workingMinutes) : '—'}
-                </div>
+                {loading ? (
+                  <div className="h-6 w-20 rounded-md tg-shimmer mt-1.5" />
+                ) : (
+                  <div className="text-lg sm:text-xl font-semibold font-mono tabular-nums text-zinc-950 dark:text-zinc-100 mt-0.5">
+                    {myTodayRecord?.workingMinutes ? formatDurationMinutes(myTodayRecord.workingMinutes) : '—'}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -352,36 +365,52 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 tg-card-hover">
               <div className="text-xs text-zinc-500 dark:text-zinc-400">Active Employees</div>
-              <div className="text-2xl font-bold font-mono tabular-nums mt-1">{activeEmployees.length}</div>
+              {loading ? (
+                <div className="h-7 w-14 rounded-md tg-shimmer mt-1.5" />
+              ) : (
+                <div className="text-2xl font-bold font-mono tabular-nums mt-1">{activeEmployees.length}</div>
+              )}
               <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                 {employees.length} total records
               </div>
             </div>
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 tg-card-hover">
               <div className="text-xs text-zinc-500 dark:text-zinc-400">Present Today</div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
-                {presentTodayCount}
-              </div>
+              {loading ? (
+                <div className="h-7 w-14 rounded-md tg-shimmer mt-1.5" />
+              ) : (
+                <div className="text-2xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
+                  {presentTodayCount}
+                </div>
+              )}
               <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                 {currentlyPunchedInCount} currently active
               </div>
             </div>
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 tg-card-hover">
               <div className="text-xs text-zinc-500 dark:text-zinc-400">Late / Absent Today</div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-[#B5121B] dark:text-red-400 mt-1">
-                {lateTodayCount} <span className="text-zinc-400 font-normal">/</span> {absentTodayCount}
-              </div>
+              {loading ? (
+                <div className="h-7 w-16 rounded-md tg-shimmer mt-1.5" />
+              ) : (
+                <div className="text-2xl font-bold font-mono tabular-nums text-[#B5121B] dark:text-red-400 mt-1">
+                  {lateTodayCount} <span className="text-zinc-400 font-normal">/</span> {absentTodayCount}
+                </div>
+              )}
               <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                 {onLeaveTodayCount} on approved leave
               </div>
             </div>
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 tg-card-hover">
               <div className="text-xs text-zinc-500 dark:text-zinc-400">Pending Reviews</div>
-              <div className="text-2xl font-bold font-mono tabular-nums mt-1">
-                {pendingLeavesCount + pendingRegularizationCount}
-              </div>
+              {loading ? (
+                <div className="h-7 w-14 rounded-md tg-shimmer mt-1.5" />
+              ) : (
+                <div className="text-2xl font-bold font-mono tabular-nums mt-1">
+                  {pendingLeavesCount + pendingRegularizationCount}
+                </div>
+              )}
               <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                 {pendingLeavesCount} leaves · {pendingRegularizationCount} regularizations
               </div>
@@ -392,49 +421,49 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             <button
               onClick={() => onNavigate('leaves')}
-              className="min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:border-[#B5121B] transition-colors"
+              className="group min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:border-[#B5121B] tg-card-hover"
             >
               <span>Review Leaves ({pendingLeavesCount})</span>
-              <ChevronRight className="w-4 h-4 text-zinc-400" />
+              <ChevronRight className="w-4 h-4 text-zinc-400 transition-transform duration-200 group-hover:translate-x-0.5" />
             </button>
             <button
               onClick={() => onNavigate('attendance')}
-              className="min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:border-[#B5121B] transition-colors"
+              className="group min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:border-[#B5121B] tg-card-hover"
             >
               <span>Regularization ({pendingRegularizationCount})</span>
-              <ChevronRight className="w-4 h-4 text-zinc-400" />
+              <ChevronRight className="w-4 h-4 text-zinc-400 transition-transform duration-200 group-hover:translate-x-0.5" />
             </button>
             <button
               onClick={() => onNavigate('employees')}
-              className="min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:border-[#B5121B] transition-colors"
+              className="group min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:border-[#B5121B] tg-card-hover"
             >
               <span className="inline-flex items-center gap-1.5"><Users className="w-3.5 h-3.5" /> Directory</span>
-              <ChevronRight className="w-4 h-4 text-zinc-400" />
+              <ChevronRight className="w-4 h-4 text-zinc-400 transition-transform duration-200 group-hover:translate-x-0.5" />
             </button>
             <button
               onClick={() => onNavigate('reports')}
-              className="min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:border-[#B5121B] transition-colors"
+              className="group min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:border-[#B5121B] tg-card-hover"
             >
               <span className="inline-flex items-center gap-1.5"><BarChart3 className="w-3.5 h-3.5" /> Reports</span>
-              <ChevronRight className="w-4 h-4 text-zinc-400" />
+              <ChevronRight className="w-4 h-4 text-zinc-400 transition-transform duration-200 group-hover:translate-x-0.5" />
             </button>
             {employee.role === 'super_admin' && (
               <>
                 <button
                   onClick={() => onNavigate('payroll')}
-                  className="min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:border-[#B5121B] transition-colors"
+                  className="group min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:border-[#B5121B] tg-card-hover"
                 >
                   <span className="inline-flex items-center gap-1.5 truncate">
                     <Receipt className="w-3.5 h-3.5 shrink-0" /> Payroll ({publishedMonthCount} pub · {draftMonthCount} draft)
                   </span>
-                  <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
+                  <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
                 </button>
                 <button
                   onClick={() => onNavigate('settings')}
-                  className="min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:border-[#B5121B] transition-colors"
+                  className="group min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:border-[#B5121B] tg-card-hover"
                 >
                   <span className="inline-flex items-center gap-1.5"><Settings className="w-3.5 h-3.5" /> Settings</span>
-                  <ChevronRight className="w-4 h-4 text-zinc-400" />
+                  <ChevronRight className="w-4 h-4 text-zinc-400 transition-transform duration-200 group-hover:translate-x-0.5" />
                 </button>
               </>
             )}
@@ -473,10 +502,10 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                   <button
                     type="button"
                     onClick={() => onNavigate('attendance')}
-                    className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-black dark:bg-white text-white dark:text-black text-xs font-semibold hover:opacity-90"
+                    className="group min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-black dark:bg-white text-white dark:text-black text-xs font-semibold hover:opacity-90"
                   >
                     <span>Open Approval Queue</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
+                    <ChevronRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                   </button>
                 </div>
               </div>
@@ -557,10 +586,10 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
               <button
                 type="button"
                 onClick={() => onNavigate('settings')}
-                className="min-h-[38px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold hover:border-[#B5121B] shrink-0"
+                className="group min-h-[38px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold hover:border-[#B5121B] transition-colors shrink-0"
               >
                 <span>Configure &amp; View History</span>
-                <ChevronRight className="w-3.5 h-3.5" />
+                <ChevronRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
               </button>
             </div>
           )}
@@ -603,50 +632,58 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
               <div key={d} className="py-1">{d}</div>
             ))}
           </div>
-          <div className="grid grid-cols-7 gap-1.5">
-            {Array.from({ length: firstDayOffset }).map((_, idx) => (
-              <div key={`empty_${idx}`} className="h-11 rounded-lg bg-zinc-50/50 dark:bg-zinc-950/30" />
-            ))}
-            {Array.from({ length: daysInMonth }).map((_, idx) => {
-              const dayNum = idx + 1;
-              const dateKey = `${currentMonth}-${String(dayNum).padStart(2, '0')}`;
-              const rec = myMonthRecords.find((r) => r.date === dateKey);
-              const dow = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
-              const isOff = !schedule.workingDays.includes(dow);
-              const isHoliday = settings.holidays?.some((h) => h.date === dateKey);
+          {loading ? (
+            <div className="grid grid-cols-7 gap-1.5">
+              {Array.from({ length: 35 }).map((_, idx) => (
+                <div key={`cal_skel_${idx}`} className="h-11 rounded-lg tg-shimmer" />
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-7 gap-1.5">
+              {Array.from({ length: firstDayOffset }).map((_, idx) => (
+                <div key={`empty_${idx}`} className="h-11 rounded-lg bg-zinc-50/50 dark:bg-zinc-950/30" />
+              ))}
+              {Array.from({ length: daysInMonth }).map((_, idx) => {
+                const dayNum = idx + 1;
+                const dateKey = `${currentMonth}-${String(dayNum).padStart(2, '0')}`;
+                const rec = myMonthRecords.find((r) => r.date === dateKey);
+                const dow = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
+                const isOff = !schedule.workingDays.includes(dow);
+                const isHoliday = settings.holidays?.some((h) => h.date === dateKey);
 
-              let cellStyle = 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300';
-              let shortLabel = isHoliday ? 'Hol' : isOff ? 'Off' : '';
+                let cellStyle = 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300';
+                let shortLabel = isHoliday ? 'Hol' : isOff ? 'Off' : '';
 
-              if (rec) {
-                if (rec.status === 'Present') {
-                  cellStyle = 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300';
-                  shortLabel = 'P';
-                } else if (rec.status === 'Late') {
-                  cellStyle = 'border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300';
-                  shortLabel = 'Late';
-                } else if (rec.status === 'Half Day') {
-                  cellStyle = 'border-orange-200 dark:border-orange-900 bg-orange-50 dark:bg-orange-950/40 text-orange-800 dark:text-orange-300';
-                  shortLabel = 'HD';
-                } else if (rec.status === 'Leave') {
-                  cellStyle = 'border-sky-200 dark:border-sky-900 bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300';
-                  shortLabel = 'L';
+                if (rec) {
+                  if (rec.status === 'Present') {
+                    cellStyle = 'border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300';
+                    shortLabel = 'P';
+                  } else if (rec.status === 'Late') {
+                    cellStyle = 'border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300';
+                    shortLabel = 'Late';
+                  } else if (rec.status === 'Half Day') {
+                    cellStyle = 'border-orange-200 dark:border-orange-900 bg-orange-50 dark:bg-orange-950/40 text-orange-800 dark:text-orange-300';
+                    shortLabel = 'HD';
+                  } else if (rec.status === 'Leave') {
+                    cellStyle = 'border-sky-200 dark:border-sky-900 bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300';
+                    shortLabel = 'L';
+                  }
                 }
-              }
 
-              return (
-                <div
-                  key={dateKey}
-                  className={`h-11 rounded-lg border p-1 flex flex-col items-center justify-center text-xs tabular-nums ${cellStyle} ${
-                    dateKey === todayStr ? 'ring-2 ring-[#B5121B]' : ''
-                  }`}
-                >
-                  <span className="font-semibold leading-none">{dayNum}</span>
-                  {shortLabel && <span className="text-[10px] mt-0.5 leading-none">{shortLabel}</span>}
-                </div>
-              );
-            })}
-          </div>
+                return (
+                  <div
+                    key={dateKey}
+                    className={`h-11 rounded-lg border p-1 flex flex-col items-center justify-center text-xs tabular-nums transition-transform duration-150 hover:scale-[1.03] ${cellStyle} ${
+                      dateKey === todayStr ? 'ring-2 ring-[#B5121B]' : ''
+                    }`}
+                  >
+                    <span className="font-semibold leading-none">{dayNum}</span>
+                    {shortLabel && <span className="text-[10px] mt-0.5 leading-none">{shortLabel}</span>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         {/* Right Column: Leave Balances, Recent Leaves & Latest Payslip */}
@@ -663,15 +700,15 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
               </button>
             </div>
             <div className="grid grid-cols-3 gap-2.5">
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800">
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 tg-card-hover">
                 <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Sick (SL)</div>
                 <div className="text-xl font-bold font-mono tabular-nums mt-0.5">{employee.sickLeaveBalance}</div>
               </div>
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800">
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 tg-card-hover">
                 <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Casual (CL)</div>
                 <div className="text-xl font-bold font-mono tabular-nums mt-0.5">{employee.casualLeaveBalance}</div>
               </div>
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800">
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 tg-card-hover">
                 <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Carry Fwd</div>
                 <div className="text-xl font-bold font-mono tabular-nums mt-0.5">{employee.carryForwardBalance}</div>
               </div>
@@ -697,7 +734,10 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             <div className="space-y-2 pt-1">
               <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Recent Leave Requests</div>
               {loading ? (
-                <div className="h-12 rounded-lg bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
+                <div className="space-y-2">
+                  <div className="h-10 rounded-lg tg-shimmer" />
+                  <div className="h-10 rounded-lg tg-shimmer" />
+                </div>
               ) : myLeaves.length === 0 ? (
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">No leave requests submitted yet.</p>
               ) : (
@@ -744,7 +784,12 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
               </button>
             </div>
 
-            {myLatestPayslip ? (
+            {loading ? (
+              <div className="space-y-2.5">
+                <div className="h-12 rounded-xl tg-shimmer" />
+                <div className="h-10 rounded-xl tg-shimmer" />
+              </div>
+            ) : myLatestPayslip ? (
               <div className="space-y-3">
                 <div className="flex items-baseline justify-between">
                   <div>
@@ -794,11 +839,11 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
       />
 
       {pdfPreviewUrl && previewPayslip && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-4xl h-[88vh] bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
+          <div className="w-full max-w-4xl h-[88vh] bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden tg-modal-panel">
             <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm font-semibold truncate">
-                Payslip PDF Preview — {previewPayslip.employeeName} ({previewPayslip.month})
+                Payslip PDF Preview - {previewPayslip.employeeName} ({previewPayslip.month})
               </span>
               <div className="flex items-center gap-2">
                 <a

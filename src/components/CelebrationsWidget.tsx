@@ -95,7 +95,7 @@ export function CelebrationsWidget({ onNavigate }: CelebrationsWidgetProps) {
     return (
       <div
         key={`${occ.notificationId}_${occ.daysUntil}`}
-        className={`p-3.5 rounded-xl border transition-colors flex flex-col justify-between gap-3 ${
+        className={`p-3.5 rounded-xl border tg-card-hover flex flex-col justify-between gap-3 ${
           isToday
             ? 'border-red-200 dark:border-red-900/60 bg-red-50/40 dark:bg-red-950/15'
             : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-950/60'
@@ -187,17 +187,18 @@ export function CelebrationsWidget({ onNavigate }: CelebrationsWidgetProps) {
         <button
           type="button"
           onClick={() => onNavigate('celebrations')}
-          className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:border-[#B5121B] inline-flex items-center gap-1.5"
+          className="group min-h-[38px] px-3.5 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:border-[#B5121B] transition-colors inline-flex items-center gap-1.5"
         >
           <CalendarDays className="w-3.5 h-3.5 text-[#B5121B]" />
           <span>Upcoming &amp; Calendar</span>
-          <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
+          <ChevronRight className="w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 group-hover:translate-x-0.5" />
         </button>
       </div>
 
       {/* Personal Celebration Banner when today is the signed-in employee's birthday or anniversary */}
       {myTodayCelebrations.length > 0 && (
-        <div className="p-4 rounded-xl bg-zinc-950 dark:bg-black text-white border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="relative overflow-hidden p-4 rounded-xl bg-zinc-950 dark:bg-black text-white border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="absolute inset-x-0 top-0 h-[2px] tg-gradient-accent" aria-hidden="true" />
           <div>
             <div className="text-[11px] uppercase tracking-wider font-semibold text-[#B5121B]">
               Happy Celebration Day
@@ -226,8 +227,9 @@ export function CelebrationsWidget({ onNavigate }: CelebrationsWidgetProps) {
 
       {loading ? (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          <div className="h-24 rounded-xl bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
-          <div className="h-24 rounded-xl bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
+          <div className="h-24 rounded-xl tg-shimmer" />
+          <div className="h-24 rounded-xl tg-shimmer" />
+          <div className="hidden lg:block h-24 rounded-xl tg-shimmer" />
         </div>
       ) : (
         <div className="space-y-5">
@@ -245,7 +247,7 @@ export function CelebrationsWidget({ onNavigate }: CelebrationsWidgetProps) {
 
             {todayCelebrations.length === 0 ? (
               <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60 text-xs text-zinc-500 dark:text-zinc-400">
-                No celebrations today — stay tuned for upcoming celebrations!
+                No celebrations today - stay tuned for upcoming celebrations!
               </div>
             ) : (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">

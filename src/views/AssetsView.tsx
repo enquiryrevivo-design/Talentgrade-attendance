@@ -542,10 +542,10 @@ export function AssetsView() {
         <button
           type="button"
           onClick={() => setTab('my')}
-          className={`px-4 py-2 rounded-lg font-medium inline-flex items-center gap-2 whitespace-nowrap ${
+          className={`px-4 py-2 rounded-lg font-medium inline-flex items-center gap-2 whitespace-nowrap transition-colors ${
             tab === 'my'
               ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 shadow-sm'
-              : 'text-zinc-600 dark:text-zinc-400'
+              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
           }`}
         >
           My Assets ({myActiveAssignments.length})
@@ -561,10 +561,10 @@ export function AssetsView() {
             <button
               type="button"
               onClick={() => setTab('inventory')}
-              className={`px-4 py-2 rounded-lg font-medium whitespace-nowrap ${
+              className={`px-4 py-2 rounded-lg font-medium whitespace-nowrap transition-colors ${
                 tab === 'inventory'
                   ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 shadow-sm'
-                  : 'text-zinc-600 dark:text-zinc-400'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
             >
               Asset Registry ({assets.length})
@@ -572,10 +572,10 @@ export function AssetsView() {
             <button
               type="button"
               onClick={() => setTab('clearance')}
-              className={`px-4 py-2 rounded-lg font-medium inline-flex items-center gap-2 whitespace-nowrap ${
+              className={`px-4 py-2 rounded-lg font-medium inline-flex items-center gap-2 whitespace-nowrap transition-colors ${
                 tab === 'clearance'
                   ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 shadow-sm'
-                  : 'text-zinc-600 dark:text-zinc-400'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
             >
               Exit Clearance
@@ -612,7 +612,11 @@ export function AssetsView() {
               Currently Assigned Assets ({myActiveAssignments.length})
             </h2>
             {loading ? (
-              <div className="h-28 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 animate-pulse" />
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="h-36 rounded-2xl tg-shimmer" />
+                ))}
+              </div>
             ) : myActiveAssignments.length === 0 ? (
               <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 text-center text-xs text-zinc-500">
                 No company assets are currently assigned to you.
@@ -622,7 +626,7 @@ export function AssetsView() {
                 {myActiveAssignments.map((asg) => (
                   <div
                     key={asg.id}
-                    className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3 text-xs"
+                    className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3 text-xs tg-card-hover"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -762,35 +766,35 @@ export function AssetsView() {
         <div className="space-y-5">
           {/* KPI Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
               <div className="text-[11px] text-zinc-500">Total Assets</div>
               <div className="text-xl font-bold font-mono tabular-nums mt-1">{assets.length}</div>
             </div>
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
               <div className="text-[11px] text-zinc-500">Available</div>
               <div className="text-xl font-bold font-mono tabular-nums mt-1 text-emerald-600 dark:text-emerald-400">
                 {assets.filter((a) => a.status === 'Available').length}
               </div>
             </div>
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
               <div className="text-[11px] text-zinc-500">Assigned</div>
               <div className="text-xl font-bold font-mono tabular-nums mt-1 text-sky-600 dark:text-sky-400">
                 {assets.filter((a) => a.status === 'Assigned').length}
               </div>
             </div>
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
               <div className="text-[11px] text-zinc-500">Under Repair</div>
               <div className="text-xl font-bold font-mono tabular-nums mt-1 text-amber-600 dark:text-amber-400">
                 {assets.filter((a) => a.status === 'Under repair').length}
               </div>
             </div>
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
               <div className="text-[11px] text-zinc-500">Lost / Retired</div>
               <div className="text-xl font-bold font-mono tabular-nums mt-1 text-zinc-700 dark:text-zinc-300">
                 {assets.filter((a) => a.status === 'Lost' || a.status === 'Retired').length}
               </div>
             </div>
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
               <div className="text-[11px] text-zinc-500">TG / MG Split</div>
               <div className="text-sm font-bold font-mono tabular-nums mt-2">
                 {assets.filter((a) => a.companyId === 'talentgrade').length} TG ·{' '}
@@ -867,9 +871,10 @@ export function AssetsView() {
           {/* Inventory Table */}
           <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
             {loading ? (
-              <div className="p-6 space-y-3">
-                <div className="h-12 rounded-lg bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
-                <div className="h-12 rounded-lg bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
+              <div className="p-5 space-y-3">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="h-12 rounded-xl tg-shimmer" />
+                ))}
               </div>
             ) : filteredAssets.length === 0 ? (
               <div className="p-12 text-center space-y-2">
@@ -896,7 +901,7 @@ export function AssetsView() {
                         ? assignments.find((asg) => asg.id === a.currentAssignmentId)
                         : undefined;
                       return (
-                        <tr key={a.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 align-top">
+                        <tr key={a.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors align-top">
                           <td className="py-3 px-4">
                             <div className="font-mono font-bold text-zinc-950 dark:text-zinc-100">{a.assetTag}</div>
                             <div className="font-semibold text-zinc-800 dark:text-zinc-200">{a.name}</div>
@@ -1102,7 +1107,7 @@ export function AssetsView() {
                         >
                           <div>
                             <span className="font-mono font-bold">{lost.assetTag}</span> ·{' '}
-                            <span className="font-semibold">{lost.name}</span> ({lost.category}) —{' '}
+                            <span className="font-semibold">{lost.name}</span> ({lost.category}) -{' '}
                             <span className="font-semibold">Marked Missing / Lost</span>
                           </div>
                           <span className="text-[11px] font-mono">Clearance Hold</span>
@@ -1125,10 +1130,10 @@ export function AssetsView() {
 
       {/* Register / Edit Asset Modal */}
       {assetModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <form
             onSubmit={handleSaveAsset}
-            className="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col"
+            className="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col tg-modal-panel"
           >
             <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <h3 className="text-base font-semibold">
@@ -1359,10 +1364,10 @@ export function AssetsView() {
 
       {/* Assign Asset Modal */}
       {assignTarget && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <form
             onSubmit={handleAssignSubmit}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl tg-modal-panel"
           >
             <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <div>
@@ -1462,10 +1467,10 @@ export function AssetsView() {
 
       {/* Return Asset Modal */}
       {returnTarget && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <form
             onSubmit={handleReturnSubmit}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl tg-modal-panel"
           >
             <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <div>
@@ -1561,10 +1566,10 @@ export function AssetsView() {
 
       {/* Employee Digital Custody Confirmation Modal */}
       {ackTarget && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <form
             onSubmit={handleConfirmAcknowledgment}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl tg-modal-panel"
           >
             <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <h3 className="text-base font-semibold">Confirm Asset Receipt</h3>
@@ -1626,8 +1631,8 @@ export function AssetsView() {
 
       {/* Asset Assignment History Modal */}
       {historyAsset && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[85vh] flex flex-col">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
+          <div className="w-full max-w-xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[85vh] flex flex-col tg-modal-panel">
             <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-semibold">

@@ -84,8 +84,9 @@ export function LoginView() {
       </div>
 
       {/* Right: Auth Card */}
-      <div className="flex items-center justify-center p-6 sm:p-10 bg-white dark:bg-zinc-950">
-        <div className="w-full max-w-md space-y-7">
+      <div className="relative flex items-center justify-center p-6 sm:p-10 bg-white dark:bg-zinc-950">
+        <div className="absolute top-0 inset-x-0 h-[3px] tg-gradient-accent" />
+        <div className="w-full max-w-md space-y-7 tg-page-enter">
           <div className="space-y-3">
             <TalentGradeLogo logoUrl={companyLogoUrl} companyName={companyName} />
             <h1 className="text-2xl sm:text-3xl font-display font-semibold text-zinc-950 dark:text-zinc-100 pt-1">
@@ -157,7 +158,7 @@ export function LoginView() {
           )}
 
           {(showEmailForm || mode === 'reset') && (
-            <form onSubmit={handleEmailSubmit} className="space-y-4">
+            <form onSubmit={handleEmailSubmit} className="space-y-4 tg-dropdown-enter">
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                   Work Email
