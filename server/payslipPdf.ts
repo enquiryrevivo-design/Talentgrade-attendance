@@ -86,6 +86,12 @@ export interface PayslipPdfInput {
     workingDaysInMonth?: number;
     presentDays?: number;
     leaveDays?: number;
+    lopDays?: number;
+    calculatedLopAmount?: number;
+    finalLopAmount?: number;
+    lopCalculationBasis?: string;
+    isLopManuallyAdjusted?: boolean;
+    lopAdjustmentReason?: string;
     status?: string;
     notes?: string;
   };
@@ -341,6 +347,17 @@ export function renderPayslipPdfBuffer({
         return `${n} ${n === 1 ? 'day' : 'days'}`;
       };
 
+      const lopDaysVal =
+        typeof payslip.lopDays === 'number' && Number.isFinite(payslip.lopDays) && payslip.lopDays >= 0
+          ? payslip.lopDays
+          : 0;
+      const finalLopAmountVal =
+        typeof payslip.finalLopAmount === 'number' &&
+        Number.isFinite(payslip.finalLopAmount) &&
+        payslip.finalLopAmount >= 0
+          ? payslip.finalLopAmount
+          : 0;
+
       const infoRows: Array<[MetaCell, MetaCell | null]> = [
         [
           { label: 'Employee Name', value: String(payslip.employeeName || '—') },
@@ -360,7 +377,11 @@ export function renderPayslipPdfBuffer({
         ],
         [
           { label: 'Leave Days', value: formatDays(payslip.leaveDays) },
+          { label: 'LOP Days', value: formatDays(lopDaysVal) },
+        ],
+        [
           { label: 'Payslip Date', value: generatedDate },
+          { label: 'Pay Status', value: String(payslip.status || 'Published') },
         ],
       ];
 
@@ -463,6 +484,7 @@ export function renderPayslipPdfBuffer({
       // Assemble configured Earnings (only configured components; never fabricate fake lines)
       interface LineRow {
         label: string;
+        sublabel?: string;
         amount: number;
         isPlaceholder?: boolean;
       }
@@ -509,6 +531,13 @@ export function renderPayslipPdfBuffer({
           }
         }
       }
+      if (finalLopAmountVal > 0 || lopDaysVal > 0) {
+        deductionRows.push({
+          label: 'Loss of Pay (LOP)',
+          sublabel: `LOP Days: ${lopDaysVal}  |  LOP Amount: ${formatPdfCurrency(finalLopAmountVal, currency)}`,
+          amount: finalLopAmountVal,
+        });
+      }
       if (deductionRows.length === 0) {
         deductionRows.push({
           label: 'No deductions applicable',
@@ -525,7 +554,13 @@ export function renderPayslipPdfBuffer({
 
         doc.font('NotoSans').fontSize(9);
         const eH = eRow ? doc.heightOfString(eRow.label, { width: labelColWidth, lineGap: 1.5 }) : 0;
-        const dH = dRow ? doc.heightOfString(dRow.label, { width: labelColWidth, lineGap: 1.5 }) : 0;
+        const dLabelH = dRow ? doc.heightOfString(dRow.label, { width: labelColWidth, lineGap: 1.5 }) : 0;
+        let dSubH = 0;
+        if (dRow?.sublabel) {
+          doc.font('NotoSans').fontSize(7.5);
+          dSubH = 1.5 + doc.heightOfString(dRow.sublabel, { width: labelColWidth, lineGap: 1.2 });
+        }
+        const dH = dLabelH + dSubH;
         const rowH = Math.max(eH, dH, 13);
 
         if (eRow) {
@@ -550,6 +585,16 @@ export function renderPayslipPdfBuffer({
             .font('NotoSans')
             .fontSize(9)
             .text(dRow.label, rightX, y, { width: labelColWidth, lineGap: 1.5 });
+          if (dRow.sublabel) {
+            doc
+              .fillColor(muted)
+              .font('NotoSans')
+              .fontSize(7.5)
+              .text(dRow.sublabel, rightX, y + dLabelH + 1.5, {
+                width: labelColWidth,
+                lineGap: 1.2,
+              });
+          }
           doc
             .fillColor(dRow.isPlaceholder ? lightMuted : inkBlack)
             .font(dRow.isPlaceholder ? 'NotoSans' : 'NotoSans-Bold')
@@ -639,19 +684,24 @@ export function renderPayslipPdfBuffer({
       const summaryRowH = 22;
       const summaryBoxTop = y;
 
-      // Crisp bordered white summary breakdown for Gross & Deductions
+      const hasLopInSummary = finalLopAmountVal > 0 || lopDaysVal > 0;
+      const summaryRowCount = hasLopInSummary ? 3 : 2;
+
+      // Crisp bordered white summary breakdown for Gross, LOP (if any) & Deductions
       doc
-        .rect(margin, summaryBoxTop, pageWidth, summaryRowH * 2)
+        .rect(margin, summaryBoxTop, pageWidth, summaryRowH * summaryRowCount)
         .lineWidth(0.75)
         .strokeColor(ruleMid)
         .stroke();
 
-      doc
-        .moveTo(margin, summaryBoxTop + summaryRowH)
-        .lineTo(margin + pageWidth, summaryBoxTop + summaryRowH)
-        .strokeColor(ruleLight)
-        .lineWidth(0.5)
-        .stroke();
+      for (let r = 1; r < summaryRowCount; r++) {
+        doc
+          .moveTo(margin, summaryBoxTop + summaryRowH * r)
+          .lineTo(margin + pageWidth, summaryBoxTop + summaryRowH * r)
+          .strokeColor(ruleLight)
+          .lineWidth(0.5)
+          .stroke();
+      }
 
       doc.fillColor(muted).font('NotoSans').fontSize(9).text('Gross Earnings', margin + summaryPadX, summaryBoxTop + 6);
       doc
@@ -663,7 +713,35 @@ export function renderPayslipPdfBuffer({
           align: 'right',
         });
 
-      const row2Y = summaryBoxTop + summaryRowH;
+      let nextRowIdx = 1;
+      if (hasLopInSummary) {
+        const lopRowY = summaryBoxTop + summaryRowH * nextRowIdx;
+        doc
+          .fillColor(muted)
+          .font('NotoSans')
+          .fontSize(8.5)
+          .text(
+            `Loss of Pay (LOP) · LOP Days: ${lopDaysVal} (Included in Total Deductions)`,
+            margin + summaryPadX,
+            lopRowY + 6
+          );
+        doc
+          .fillColor(brandRed)
+          .font('NotoSans-Bold')
+          .fontSize(9)
+          .text(
+            formatPdfCurrency(finalLopAmountVal, currency),
+            margin + pageWidth - 190 - summaryPadX,
+            lopRowY + 5.5,
+            {
+              width: 190,
+              align: 'right',
+            }
+          );
+        nextRowIdx += 1;
+      }
+
+      const row2Y = summaryBoxTop + summaryRowH * nextRowIdx;
       doc.fillColor(muted).font('NotoSans').fontSize(9).text('Total Deductions', margin + summaryPadX, row2Y + 6);
       doc
         .fillColor(inkBlack)
@@ -675,7 +753,7 @@ export function renderPayslipPdfBuffer({
         });
 
       // Prominent Net Payable Salary bar (sharp corporate black with thin TalentGrade red left accent)
-      const netBarTop = summaryBoxTop + summaryRowH * 2;
+      const netBarTop = summaryBoxTop + summaryRowH * summaryRowCount;
       const netBarHeight = 44;
 
       doc.rect(margin, netBarTop, pageWidth, netBarHeight).fill(inkBlack);

@@ -285,7 +285,21 @@ export function ReportsView() {
     } else if (category === 'payroll' && canPayroll) {
       exportToCsv(
         `payroll_summary_${monthFilter}.csv`,
-        ['Month', 'Code', 'Employee', 'Payslip Company', 'Location', 'Currency', 'Department', 'Gross', 'Deductions', 'Net Salary', 'Status'],
+        [
+          'Month',
+          'Code',
+          'Employee',
+          'Payslip Company',
+          'Location',
+          'Currency',
+          'Department',
+          'Gross',
+          'LOP Days',
+          'LOP Deduction',
+          'Deductions',
+          'Net Salary',
+          'Status',
+        ],
         filteredPayrolls.map((p) => [
           p.month,
           p.employeeCode,
@@ -295,6 +309,8 @@ export function ReportsView() {
           p.currency || 'INR',
           p.department,
           p.grossEarnings,
+          p.lopDays ?? 0,
+          p.finalLopAmount ?? 0,
           p.totalDeductions,
           p.netSalary,
           p.status,
@@ -784,7 +800,12 @@ export function ReportsView() {
                             {formatMoney(p.grossEarnings, cur)}
                           </td>
                           <td className="py-3 px-4 text-right font-mono">
-                            {formatMoney(p.totalDeductions, cur)}
+                            <div>{formatMoney(p.totalDeductions, cur)}</div>
+                            {((p.finalLopAmount ?? 0) > 0 || (p.lopDays ?? 0) > 0) && (
+                              <div className="text-[10px] text-zinc-500 mt-0.5">
+                                incl. LOP {formatMoney(p.finalLopAmount ?? 0, cur)} ({p.lopDays ?? 0}d)
+                              </div>
+                            )}
                           </td>
                           <td className="py-3 px-4 text-right font-mono font-semibold">
                             {formatMoney(p.netSalary, cur)}

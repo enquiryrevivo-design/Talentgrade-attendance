@@ -158,6 +158,20 @@ export {
   type OnboardingStatus,
 } from '../../shared/lifecycleEngine';
 
+export {
+  LOP_CALCULATION_BASIS_LABEL,
+  calculateLopMetrics,
+  formatLopDaysLabel,
+  hasDuplicateLopDeductionLabel,
+  resolveConfiguredMonthlySalaryBasis,
+  roundCurrency2,
+  sumSalaryFixedEarnings,
+  validateLopInputs,
+  type LopCalculationResult,
+  type LopSalaryConfigLike,
+  type ResolvedLopSalaryBasis,
+} from '../../shared/payrollLop';
+
 import type { CompanyId, CompanyProfileConfig, SupportedCurrency } from '../../shared/companyConfig';
 import type { LeavePolicyConfig, LeaveType } from '../../shared/leaveAccrualEngine';
 import type {
@@ -492,6 +506,12 @@ export interface PayrollRecord {
   workingDaysInMonth: number;
   presentDays: number;
   leaveDays: number;
+  lopDays?: number;
+  calculatedLopAmount?: number;
+  finalLopAmount?: number;
+  lopCalculationBasis?: string;
+  isLopManuallyAdjusted?: boolean;
+  lopAdjustmentReason?: string;
   status: PayrollStatus;
   notes?: string;
   createdBy: string;

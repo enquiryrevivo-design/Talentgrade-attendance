@@ -13,23 +13,31 @@ import {
   Layers,
   Edit3,
   ExternalLink,
+  RotateCcw,
+  AlertTriangle,
+  Calculator,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import {
   AttendanceRecord,
+  calculateLopMetrics,
   CompanyId,
   CompanyIdentityOverride,
   Employee,
   EmployeeSalary,
   enforceCompanyCurrency,
+  formatLopDaysLabel,
   formatPayslipPdfFilename,
   getCompanyShortName,
   normalizeCompanyId,
   PayrollRecord,
   PayrollStatus,
   resolveCompanyProfile,
+  resolveConfiguredMonthlySalaryBasis,
+  roundCurrency2,
   SalaryLineItem,
+  validateLopInputs,
 } from '../types/hr';
 import { CompanyBadge } from '../components/CompanyBadge';
 import {
@@ -73,6 +81,13 @@ export function PayrollView() {
   const [workingDaysInMonth, setWorkingDaysInMonth] = useState(22);
   const [presentDays, setPresentDays] = useState(22);
   const [leaveDays, setLeaveDays] = useState(0);
+  const [lopDays, setLopDays] = useState(0);
+  const [lopDaysInput, setLopDaysInput] = useState('0');
+  const [finalLopAmount, setFinalLopAmount] = useState(0);
+  const [finalLopAmountInput, setFinalLopAmountInput] = useState('0');
+  const [isLopManuallyAdjusted, setIsLopManuallyAdjusted] = useState(false);
+  const [lopAdjustmentReason, setLopAdjustmentReason] = useState('');
+  const [lopConfirmTargetStatus, setLopConfirmTargetStatus] = useState<PayrollStatus | null>(null);
   const [notes, setNotes] = useState('');
   const [revisionReason, setRevisionReason] = useState('');
   const [saving, setSaving] = useState(false);
@@ -223,6 +238,18 @@ export function PayrollView() {
       setWorkingDaysInMonth(existingPayroll.workingDaysInMonth);
       setPresentDays(existingPayroll.presentDays);
       setLeaveDays(existingPayroll.leaveDays);
+      const savedLopDays = Number(existingPayroll.lopDays ?? 0);
+      const savedIsManual = Boolean(existingPayroll.isLopManuallyAdjusted);
+      const savedFinalLop = roundCurrency2(
+        Number(existingPayroll.finalLopAmount ?? existingPayroll.calculatedLopAmount ?? 0)
+      );
+      setLopDays(savedLopDays);
+      setLopDaysInput(formatLopDaysLabel(savedLopDays));
+      setIsLopManuallyAdjusted(savedIsManual);
+      setFinalLopAmount(savedFinalLop);
+      setFinalLopAmountInput(savedFinalLop > 0 ? String(savedFinalLop) : '0');
+      setLopAdjustmentReason(existingPayroll.lopAdjustmentReason || '');
+      setLopConfirmTargetStatus(null);
       setNotes(existingPayroll.notes || '');
       setRevisionReason('');
     } else {
@@ -256,6 +283,13 @@ export function PayrollView() {
       setWorkingDaysInMonth(workDays);
       setPresentDays(presCount);
       setLeaveDays(leaveCount);
+      setLopDays(0);
+      setLopDaysInput('0');
+      setIsLopManuallyAdjusted(false);
+      setFinalLopAmount(0);
+      setFinalLopAmountInput('0');
+      setLopAdjustmentReason('');
+      setLopConfirmTargetStatus(null);
       setNotes('');
       setRevisionReason('');
     }
@@ -277,16 +311,51 @@ export function PayrollView() {
     setSalDed(s?.deductions || []);
   }, [salEmpId, salaries, employees, settings]);
 
+  // Keep auto-calculated LOP synced when using payroll form fallback earnings (no saved salary config)
+  const selectedSalConfigForBasis = salaries.find((s) => s.employeeId === selectedEmpId);
+  const lopSalaryBasis = resolveConfiguredMonthlySalaryBasis({
+    salaryConfig: selectedSalConfigForBasis,
+    fallbackBasicSalary: basicSalary,
+    fallbackHra: hra,
+    fallbackOtherEarnings: otherEarnings,
+  });
+  const lopMetrics = calculateLopMetrics({
+    configuredMonthlySalary: lopSalaryBasis.monthlySalary,
+    workingDaysInMonth,
+    lopDays,
+  });
+  const calculatedLopAmount = lopMetrics.calculatedLopAmount;
+  const dailySalaryRate = lopMetrics.dailySalaryRate;
+
+  useEffect(() => {
+    if (lopSalaryBasis.source !== 'payroll_form' || isLopManuallyAdjusted) return;
+    setFinalLopAmount(calculatedLopAmount);
+    setFinalLopAmountInput(calculatedLopAmount > 0 ? String(calculatedLopAmount) : '0');
+  }, [lopSalaryBasis.source, isLopManuallyAdjusted, calculatedLopAmount]);
+
   if (!employee || !settings) return null;
 
   const isSuperAdmin = employee.role === 'super_admin';
   const myCurrency = getEffectiveSchedule(employee, settings).currency;
 
-  const grossEarnings =
-    basicSalary + hra + bonus + otherEarnings.reduce((s, x) => s + Number(x.amount || 0), 0);
-  const totalDeductions =
-    professionalTax + deductions.reduce((s, x) => s + Number(x.amount || 0), 0);
-  const netSalary = grossEarnings - totalDeductions;
+  const grossEarnings = roundCurrency2(
+    basicSalary + hra + bonus + otherEarnings.reduce((s, x) => s + Number(x.amount || 0), 0)
+  );
+  const otherDeductionsTotal = roundCurrency2(
+    deductions.reduce((s, x) => s + Number(x.amount || 0), 0)
+  );
+  const safeFinalLopForTotals =
+    Number.isFinite(finalLopAmount) && finalLopAmount >= 0 ? roundCurrency2(finalLopAmount) : 0;
+  const totalDeductions = roundCurrency2(
+    professionalTax + otherDeductionsTotal + safeFinalLopForTotals
+  );
+  const netSalary = roundCurrency2(grossEarnings - totalDeductions);
+  const lopValidationError = validateLopInputs({
+    lopDays,
+    workingDaysInMonth,
+    finalLopAmount,
+    deductions,
+  });
 
   const employeeCompanyMap = employees.reduce<Record<string, CompanyId>>((acc, e) => {
     acc[e.id] = normalizeCompanyId(e.companyId);
@@ -364,9 +433,79 @@ export function PayrollView() {
     reader.readAsDataURL(file);
   };
 
-  const handleSavePayroll = async (targetStatus: PayrollStatus) => {
+  const handleWorkingDaysChange = (rawValue: string) => {
+    const parsed = rawValue === '' ? 0 : Number(rawValue);
+    const safeWorkingDays = Number.isFinite(parsed) ? Math.max(0, Math.min(31, parsed)) : 0;
+    setWorkingDaysInMonth(safeWorkingDays);
+    if (!isLopManuallyAdjusted) {
+      const nextMetrics = calculateLopMetrics({
+        configuredMonthlySalary: lopSalaryBasis.monthlySalary,
+        workingDaysInMonth: safeWorkingDays,
+        lopDays,
+      });
+      setFinalLopAmount(nextMetrics.calculatedLopAmount);
+      setFinalLopAmountInput(
+        nextMetrics.calculatedLopAmount > 0 ? String(nextMetrics.calculatedLopAmount) : '0'
+      );
+    }
+  };
+
+  const handleLopDaysInputChange = (rawValue: string) => {
+    setLopDaysInput(rawValue);
+    if (rawValue.trim() === '') {
+      setLopDays(0);
+      setIsLopManuallyAdjusted(false);
+      setLopAdjustmentReason('');
+      setFinalLopAmount(0);
+      setFinalLopAmountInput('0');
+      return;
+    }
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed)) return;
+    const roundedDays = roundCurrency2(parsed);
+    setLopDays(roundedDays);
+    setIsLopManuallyAdjusted(false);
+    setLopAdjustmentReason('');
+    const nextMetrics = calculateLopMetrics({
+      configuredMonthlySalary: lopSalaryBasis.monthlySalary,
+      workingDaysInMonth,
+      lopDays: Math.max(0, roundedDays),
+    });
+    setFinalLopAmount(nextMetrics.calculatedLopAmount);
+    setFinalLopAmountInput(
+      nextMetrics.calculatedLopAmount > 0 ? String(nextMetrics.calculatedLopAmount) : '0'
+    );
+  };
+
+  const handleFinalLopAmountInputChange = (rawValue: string) => {
+    setFinalLopAmountInput(rawValue);
+    if (rawValue.trim() === '') {
+      setFinalLopAmount(0);
+      setIsLopManuallyAdjusted(true);
+      return;
+    }
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed)) return;
+    const roundedAmt = roundCurrency2(parsed);
+    setFinalLopAmount(roundedAmt);
+    setIsLopManuallyAdjusted(true);
+  };
+
+  const handleResetLopToAuto = () => {
+    setIsLopManuallyAdjusted(false);
+    setLopAdjustmentReason('');
+    setFinalLopAmount(calculatedLopAmount);
+    setFinalLopAmountInput(calculatedLopAmount > 0 ? String(calculatedLopAmount) : '0');
+    showToast('LOP amount reset to auto-calculated value.', 'info');
+  };
+
+  const executeSavePayroll = async (targetStatus: PayrollStatus) => {
     const targetEmp = employees.find((e) => e.id === selectedEmpId);
     if (!targetEmp) return;
+    if (lopValidationError) {
+      showToast(lopValidationError, 'error');
+      return;
+    }
     setSaving(true);
     try {
       await savePayrollRecord(
@@ -383,6 +522,12 @@ export function PayrollView() {
           workingDaysInMonth,
           presentDays,
           leaveDays,
+          lopDays: Math.max(0, lopDays),
+          calculatedLopAmount,
+          finalLopAmount: safeFinalLopForTotals,
+          lopCalculationBasis: lopSalaryBasis.basisLabel,
+          isLopManuallyAdjusted,
+          lopAdjustmentReason: isLopManuallyAdjusted ? lopAdjustmentReason : undefined,
           status: targetStatus,
           notes,
           revisionReason,
@@ -395,6 +540,7 @@ export function PayrollView() {
         `Payroll saved as ${targetStatus} (${resolvedWorkbenchCompany.shortName} · ${effectivePayrollCurrency}).`,
         'success'
       );
+      setLopConfirmTargetStatus(null);
       setRevisionReason('');
       await loadData();
     } catch (err: unknown) {
@@ -402,6 +548,27 @@ export function PayrollView() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSavePayroll = async (targetStatus: PayrollStatus) => {
+    const targetEmp = employees.find((e) => e.id === selectedEmpId);
+    if (!targetEmp) return;
+    if (lopValidationError) {
+      showToast(lopValidationError, 'error');
+      return;
+    }
+    const currentSaved = payrolls.find(
+      (p) => p.employeeId === selectedEmpId && p.month === selectedMonth
+    );
+    if (currentSaved && currentSaved.status !== 'Draft' && !revisionReason.trim()) {
+      showToast('A revision reason is required to modify finalized or published payroll.', 'error');
+      return;
+    }
+    if (isLopManuallyAdjusted) {
+      setLopConfirmTargetStatus(targetStatus);
+      return;
+    }
+    await executeSavePayroll(targetStatus);
   };
 
   const handleBulkGenerate = async (e: React.FormEvent) => {
@@ -533,7 +700,11 @@ export function PayrollView() {
                       </div>
                       <div className="text-xs text-zinc-500 mt-0.5 tabular-nums">
                         Gross {formatMoney(p.grossEarnings, cur)} · Deductions{' '}
-                        {formatMoney(p.totalDeductions, cur)} · Net{' '}
+                        {formatMoney(p.totalDeductions, cur)}
+                        {(p.finalLopAmount ?? 0) > 0 || (p.lopDays ?? 0) > 0
+                          ? ` (incl. LOP ${formatLopDaysLabel(p.lopDays ?? 0)}d: ${formatMoney(p.finalLopAmount ?? 0, cur)})`
+                          : ''}{' '}
+                        · Net{' '}
                         <span className="font-semibold text-zinc-950 dark:text-zinc-100">
                           {formatMoney(p.netSalary, cur)}
                         </span>
@@ -648,6 +819,12 @@ export function PayrollView() {
       workingDaysInMonth,
       presentDays,
       leaveDays,
+      lopDays: Math.max(0, lopDays),
+      calculatedLopAmount,
+      finalLopAmount: safeFinalLopForTotals,
+      lopCalculationBasis: lopSalaryBasis.basisLabel,
+      isLopManuallyAdjusted,
+      lopAdjustmentReason: isLopManuallyAdjusted ? lopAdjustmentReason.trim() || undefined : undefined,
       status: existingSelectedPayroll?.status || 'Draft',
       notes,
       createdBy: employee.uid,
@@ -888,7 +1065,7 @@ export function PayrollView() {
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
                 <label className="block font-medium mb-1">Working Days</label>
                 <input
@@ -896,10 +1073,7 @@ export function PayrollView() {
                   min={0}
                   max={31}
                   value={workingDaysInMonth}
-                  onChange={(e) => {
-                    const v = e.target.value === '' ? 0 : Number(e.target.value);
-                    setWorkingDaysInMonth(Number.isFinite(v) ? Math.max(0, Math.min(31, v)) : 0);
-                  }}
+                  onChange={(e) => handleWorkingDaysChange(e.target.value)}
                   className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono"
                 />
               </div>
@@ -933,6 +1107,151 @@ export function PayrollView() {
                   className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono"
                 />
               </div>
+              <div>
+                <label className="block font-medium mb-1">Loss of Pay (LOP) Days</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={workingDaysInMonth || 31}
+                  step="any"
+                  value={lopDaysInput}
+                  onChange={(e) => handleLopDaysInputChange(e.target.value)}
+                  onBlur={() => setLopDaysInput(formatLopDaysLabel(Math.max(0, lopDays)))}
+                  placeholder="0"
+                  className={`w-full min-h-[40px] px-3 rounded-xl border bg-zinc-50 dark:bg-zinc-950 font-mono ${
+                    lopDays < 0 || lopDays > workingDaysInMonth
+                      ? 'border-[#B5121B] dark:border-red-500'
+                      : 'border-zinc-200 dark:border-zinc-700'
+                  }`}
+                />
+              </div>
+            </div>
+
+            {/* Loss of Pay (LOP) Calculation & Adjustment */}
+            <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Calculator className="w-4 h-4 text-[#B5121B]" />
+                  <div>
+                    <div className="font-semibold text-zinc-950 dark:text-zinc-100">
+                      Loss of Pay (LOP) Deduction
+                    </div>
+                    <div className="text-[11px] text-zinc-500">
+                      Separate from paid leaves · Basis: {lopSalaryBasis.basisLabel} (
+                      {lopSalaryBasis.source === 'salary_config' ? 'Salary Config' : 'Payroll Form'})
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border ${
+                      isLopManuallyAdjusted
+                        ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                        : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                    }`}
+                  >
+                    {isLopManuallyAdjusted ? 'Manually Adjusted' : 'Auto Calculated'}
+                  </span>
+                  {isLopManuallyAdjusted && (
+                    <button
+                      type="button"
+                      onClick={handleResetLopToAuto}
+                      className="min-h-[30px] px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-medium inline-flex items-center gap-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Reset to Auto
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-3 text-[11px]">
+                <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                  <div className="text-zinc-500">Configured Monthly Salary</div>
+                  <div className="font-mono font-semibold text-xs mt-0.5 tabular-nums">
+                    {formatMoney(lopSalaryBasis.monthlySalary, effectivePayrollCurrency)}
+                  </div>
+                  <div className="text-[10px] text-zinc-500 mt-0.5 font-mono tabular-nums">
+                    Daily Rate: {formatMoney(dailySalaryRate, effectivePayrollCurrency)}
+                    {workingDaysInMonth > 0 ? ` (${workingDaysInMonth} working days)` : ' (0 working days)'}
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                  <div className="text-zinc-500">Calculated LOP Amount</div>
+                  <div className="font-mono font-semibold text-xs mt-0.5 tabular-nums">
+                    {formatMoney(calculatedLopAmount, effectivePayrollCurrency)}
+                  </div>
+                  <div className="text-[10px] text-zinc-500 mt-0.5 font-mono tabular-nums">
+                    {formatMoney(dailySalaryRate, effectivePayrollCurrency)} × {formatLopDaysLabel(Math.max(0, lopDays))} day(s)
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                  <label className="block text-zinc-500 mb-1">
+                    Final LOP Deduction ({effectivePayrollCurrency})
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={finalLopAmountInput}
+                    onChange={(e) => handleFinalLopAmountInputChange(e.target.value)}
+                    onBlur={() =>
+                      setFinalLopAmountInput(
+                        Number.isFinite(finalLopAmount) && finalLopAmount >= 0
+                          ? String(roundCurrency2(finalLopAmount))
+                          : '0'
+                      )
+                    }
+                    className={`w-full min-h-[34px] px-2.5 rounded-lg border bg-zinc-50 dark:bg-zinc-950 font-mono text-xs font-semibold ${
+                      finalLopAmount < 0
+                        ? 'border-[#B5121B] dark:border-red-500'
+                        : isLopManuallyAdjusted
+                          ? 'border-amber-400 dark:border-amber-700'
+                          : 'border-zinc-200 dark:border-zinc-700'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              {isLopManuallyAdjusted && (
+                <div className="space-y-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                  <div className="text-[11px] text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      Manual override active: Auto-calculated{' '}
+                      <strong className="font-mono">
+                        {formatMoney(calculatedLopAmount, effectivePayrollCurrency)}
+                      </strong>{' '}
+                      replaced with{' '}
+                      <strong className="font-mono">
+                        {formatMoney(safeFinalLopForTotals, effectivePayrollCurrency)}
+                      </strong>
+                      .
+                    </span>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium mb-1">
+                      LOP Adjustment Reason (optional, saved in payroll history)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={300}
+                      value={lopAdjustmentReason}
+                      onChange={(e) => setLopAdjustmentReason(e.target.value)}
+                      placeholder="e.g., Prorated adjustment approved by management or partial recovery waiver"
+                      className="w-full min-h-[36px] px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {lopValidationError && (
+                <div className="p-2.5 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/30 text-[11px] text-[#B5121B] dark:text-red-300 font-medium">
+                  {lopValidationError}
+                </div>
+              )}
             </div>
 
             {/* Earnings & Deductions Inputs */}
@@ -1133,10 +1452,36 @@ export function PayrollView() {
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-zinc-500">Total Deductions</span>
+                <span className="text-zinc-500 font-medium">Total Deductions</span>
                 <span className="font-mono font-semibold tabular-nums text-[#B5121B] dark:text-red-400">
                   -{formatMoney(totalDeductions, effectivePayrollCurrency)}
                 </span>
+              </div>
+              <div className="pl-3 border-l-2 border-zinc-200 dark:border-zinc-800 space-y-1.5 text-[11px]">
+                <div className="flex justify-between text-zinc-500">
+                  <span>Professional Tax / Standard Tax</span>
+                  <span className="font-mono tabular-nums">
+                    {formatMoney(professionalTax, effectivePayrollCurrency)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-zinc-500">
+                  <span>Other Deductions</span>
+                  <span className="font-mono tabular-nums">
+                    {formatMoney(otherDeductionsTotal, effectivePayrollCurrency)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-zinc-700 dark:text-zinc-300">
+                  <span>
+                    Loss of Pay (LOP){' '}
+                    <span className="text-[10px] text-zinc-500 font-mono">
+                      ({formatLopDaysLabel(Math.max(0, lopDays))}d
+                      {isLopManuallyAdjusted ? ' · Manual' : ''})
+                    </span>
+                  </span>
+                  <span className="font-mono font-medium tabular-nums text-[#B5121B] dark:text-red-400">
+                    {formatMoney(safeFinalLopForTotals, effectivePayrollCurrency)}
+                  </span>
+                </div>
               </div>
               <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex justify-between items-baseline">
                 <span className="font-semibold text-sm">Net Payable</span>
@@ -1151,7 +1496,13 @@ export function PayrollView() {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => handlePdfAction(previewRecordObj, 'preview')}
+                    onClick={() => {
+                      if (lopValidationError) {
+                        showToast(lopValidationError, 'error');
+                        return;
+                      }
+                      void handlePdfAction(previewRecordObj, 'preview');
+                    }}
                     className="min-h-[42px] px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center justify-center gap-1.5"
                   >
                     <Eye className="w-3.5 h-3.5" />
@@ -1159,7 +1510,13 @@ export function PayrollView() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handlePdfAction(previewRecordObj, 'download')}
+                    onClick={() => {
+                      if (lopValidationError) {
+                        showToast(lopValidationError, 'error');
+                        return;
+                      }
+                      void handlePdfAction(previewRecordObj, 'download');
+                    }}
                     className="min-h-[42px] px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium inline-flex items-center justify-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -1170,26 +1527,26 @@ export function PayrollView() {
 
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || Boolean(lopValidationError)}
                 onClick={() => handleSavePayroll('Draft')}
-                className="w-full min-h-[44px] rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                className="w-full min-h-[44px] rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50"
               >
                 Save as Draft
               </button>
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || Boolean(lopValidationError)}
                 onClick={() => handleSavePayroll('Finalized')}
-                className="w-full min-h-[44px] rounded-xl bg-black dark:bg-white text-white dark:text-black text-xs font-semibold inline-flex items-center justify-center gap-2"
+                className="w-full min-h-[44px] rounded-xl bg-black dark:bg-white text-white dark:text-black text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 Finalize Payroll
               </button>
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || Boolean(lopValidationError)}
                 onClick={() => handleSavePayroll('Published')}
-                className="w-full min-h-[44px] rounded-xl bg-[#B5121B] hover:bg-[#960E16] text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
+                className="w-full min-h-[44px] rounded-xl bg-[#B5121B] hover:bg-[#960E16] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
                 Publish Payslip to Employee
@@ -1441,7 +1798,16 @@ export function PayrollView() {
                           {formatMoney(p.grossEarnings, cur)}
                         </td>
                         <td className="py-3 px-4 text-right font-mono tabular-nums">
-                          {formatMoney(p.totalDeductions, cur)}
+                          <div>{formatMoney(p.totalDeductions, cur)}</div>
+                          {((p.finalLopAmount ?? 0) > 0 || (p.lopDays ?? 0) > 0) && (
+                            <div
+                              className="text-[10px] text-zinc-500 mt-0.5"
+                              title={p.lopAdjustmentReason || undefined}
+                            >
+                              incl. LOP {formatMoney(p.finalLopAmount ?? 0, cur)} ({formatLopDaysLabel(p.lopDays ?? 0)}d
+                              {p.isLopManuallyAdjusted ? ' · Manual' : ''})
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-semibold tabular-nums">
                           {formatMoney(p.netSalary, cur)}
@@ -1609,6 +1975,90 @@ export function PayrollView() {
               </div>
             </div>
             <iframe src={pdfPreviewUrl} title="Payslip PDF Preview" className="w-full flex-1 bg-zinc-100" />
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Modal for Manual LOP Override */}
+      {lopConfirmTargetStatus && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
+          <div className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden text-xs tg-modal-panel">
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <h3 className="text-sm font-semibold">Confirm Manual LOP Override</h3>
+              </div>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setLopConfirmTargetStatus(null)}
+                className="text-zinc-500 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <p className="text-zinc-600 dark:text-zinc-300">
+                You have manually adjusted the Loss of Pay (LOP) deduction for{' '}
+                <strong>{selectedWorkbenchEmp?.fullName}</strong> ({selectedMonth}). Confirm saving as{' '}
+                <strong>{lopConfirmTargetStatus}</strong> with the adjusted amount.
+              </p>
+              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2">
+                <div className="flex justify-between">
+                  <span className="text-zinc-500">LOP Days</span>
+                  <span className="font-mono font-medium">{formatLopDaysLabel(Math.max(0, lopDays))} day(s)</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-zinc-500">Auto-Calculated LOP</span>
+                  <span className="font-mono tabular-nums">
+                    {formatMoney(calculatedLopAmount, effectivePayrollCurrency)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-amber-700 dark:text-amber-300 font-semibold">
+                  <span>Manually Adjusted LOP</span>
+                  <span className="font-mono tabular-nums">
+                    {formatMoney(safeFinalLopForTotals, effectivePayrollCurrency)}
+                  </span>
+                </div>
+                <div className="flex justify-between pt-2 border-t border-zinc-200 dark:border-zinc-800 font-semibold">
+                  <span>Final Net Payable</span>
+                  <span className="font-mono tabular-nums">
+                    {formatMoney(netSalary, effectivePayrollCurrency)}
+                  </span>
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium mb-1">
+                  Adjustment Reason (optional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={lopAdjustmentReason}
+                  onChange={(e) => setLopAdjustmentReason(e.target.value)}
+                  placeholder="Optional reason retained in payroll history..."
+                  className="w-full min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+                />
+              </div>
+            </div>
+            <div className="px-5 py-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setLopConfirmTargetStatus(null)}
+                className="min-h-[38px] px-4 rounded-xl border border-zinc-200 dark:border-zinc-700 font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void executeSavePayroll(lopConfirmTargetStatus)}
+                className="min-h-[38px] px-4 rounded-xl bg-[#B5121B] hover:bg-[#960E16] text-white font-semibold disabled:opacity-50"
+              >
+                {saving ? 'Saving...' : `Confirm & Save (${lopConfirmTargetStatus})`}
+              </button>
+            </div>
           </div>
         </div>
       )}

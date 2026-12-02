@@ -462,7 +462,9 @@ service cloud.firestore {
           'department', 'companyId', 'companyName', 'companyAddress', 'companyLogoAssetId',
           'companyOverridden', 'generatedAtIso', 'location', 'currency', 'month', 'basicSalary', 'hra', 'otherEarnings', 'bonus',
           'deductions', 'professionalTax', 'grossEarnings', 'totalDeductions', 'netSalary',
-          'workingDaysInMonth', 'presentDays', 'leaveDays', 'status', 'notes',
+          'workingDaysInMonth', 'presentDays', 'leaveDays',
+          'lopDays', 'calculatedLopAmount', 'finalLopAmount', 'lopCalculationBasis', 'isLopManuallyAdjusted', 'lopAdjustmentReason',
+          'status', 'notes',
           'createdBy', 'createdAt', 'updatedAt', 'publishedAt'
         ]) &&
         isStringSize(data.employeeId, 1, 128) &&
@@ -493,6 +495,12 @@ service cloud.firestore {
         data.workingDaysInMonth is number && data.workingDaysInMonth >= 0 && data.workingDaysInMonth <= 31 &&
         data.presentDays is number && data.presentDays >= 0 && data.presentDays <= 31 &&
         data.leaveDays is number && data.leaveDays >= 0 && data.leaveDays <= 31 &&
+        (!( 'lopDays' in data ) || (data.lopDays is number && data.lopDays >= 0 && data.lopDays <= 31 && data.lopDays <= data.workingDaysInMonth)) &&
+        (!( 'calculatedLopAmount' in data ) || (data.calculatedLopAmount is number && data.calculatedLopAmount >= 0)) &&
+        (!( 'finalLopAmount' in data ) || (data.finalLopAmount is number && data.finalLopAmount >= 0)) &&
+        isOptionalStringSize(data, 'lopCalculationBasis', 160) &&
+        (!( 'isLopManuallyAdjusted' in data ) || data.isLopManuallyAdjusted is bool) &&
+        isOptionalStringSize(data, 'lopAdjustmentReason', 300) &&
         data.status in ['Draft', 'Finalized', 'Published'] &&
         isOptionalStringSize(data, 'notes', 500) &&
         isStringSize(data.createdBy, 1, 128) &&

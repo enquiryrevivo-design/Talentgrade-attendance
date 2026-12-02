@@ -49,10 +49,15 @@ import {
   SalaryLineItem,
   UserRole,
   assertCurrencyAllowedForCompany,
+  calculateLopMetrics,
   enforceCompanyCurrency,
+  LOP_CALCULATION_BASIS_LABEL,
   normalizeCompaniesMap,
   normalizeCompanyId,
   resolveCompanyProfile,
+  resolveConfiguredMonthlySalaryBasis,
+  roundCurrency2,
+  validateLopInputs,
 } from '../types/hr';
 import {
   calculateCasualLeaveEligibilityDate,
@@ -2569,6 +2574,12 @@ export async function savePayrollRecord(
     workingDaysInMonth: number;
     presentDays: number;
     leaveDays: number;
+    lopDays?: number;
+    calculatedLopAmount?: number;
+    finalLopAmount?: number;
+    lopCalculationBasis?: string;
+    isLopManuallyAdjusted?: boolean;
+    lopAdjustmentReason?: string;
     status: PayrollStatus;
     notes?: string;
     revisionReason?: string;
@@ -2585,6 +2596,16 @@ export async function savePayrollRecord(
   const workingDaysInMonth = Number(params.workingDaysInMonth);
   const presentDays = Number(params.presentDays);
   const leaveDays = Number(params.leaveDays);
+  const lopDays = roundCurrency2(Number(params.lopDays ?? 0));
+  const calculatedLopAmount = roundCurrency2(Number(params.calculatedLopAmount ?? 0));
+  const finalLopAmount = roundCurrency2(
+    Number(params.finalLopAmount ?? params.calculatedLopAmount ?? 0)
+  );
+  const isLopManuallyAdjusted = Boolean(params.isLopManuallyAdjusted);
+  const lopCalculationBasis =
+    String(params.lopCalculationBasis || LOP_CALCULATION_BASIS_LABEL).trim().slice(0, 160) ||
+    LOP_CALCULATION_BASIS_LABEL;
+  const lopAdjustmentReason = params.lopAdjustmentReason?.trim().slice(0, 300) || undefined;
 
   if (
     !Number.isFinite(basicSalary) ||
@@ -2594,6 +2615,9 @@ export async function savePayrollRecord(
     !Number.isFinite(workingDaysInMonth) ||
     !Number.isFinite(presentDays) ||
     !Number.isFinite(leaveDays) ||
+    !Number.isFinite(lopDays) ||
+    !Number.isFinite(calculatedLopAmount) ||
+    !Number.isFinite(finalLopAmount) ||
     basicSalary < 0 ||
     hra < 0 ||
     bonus < 0 ||
@@ -2603,7 +2627,11 @@ export async function savePayrollRecord(
     presentDays < 0 ||
     presentDays > 31 ||
     leaveDays < 0 ||
-    leaveDays > 31
+    leaveDays > 31 ||
+    lopDays < 0 ||
+    lopDays > 31 ||
+    calculatedLopAmount < 0 ||
+    finalLopAmount < 0
   ) {
     throw new Error('Payroll monetary and attendance day values must be valid finite numbers.');
   }
@@ -2617,15 +2645,27 @@ export async function savePayrollRecord(
     amount: Number.isFinite(Number(item.amount)) && Number(item.amount) >= 0 ? Number(item.amount) : 0,
   }));
 
-  const grossEarnings =
+  const lopValidationError = validateLopInputs({
+    lopDays,
+    workingDaysInMonth,
+    finalLopAmount,
+    deductions: safeDeductions,
+  });
+  if (lopValidationError) {
+    throw new Error(lopValidationError);
+  }
+
+  const grossEarnings = roundCurrency2(
     basicSalary +
-    hra +
-    bonus +
-    safeOtherEarnings.reduce((s, x) => s + x.amount, 0);
-  const totalDeductions =
+      hra +
+      bonus +
+      safeOtherEarnings.reduce((s, x) => s + x.amount, 0)
+  );
+  const baseDeductions =
     professionalTax +
     safeDeductions.reduce((s, x) => s + x.amount, 0);
-  const netSalary = grossEarnings - totalDeductions;
+  const totalDeductions = roundCurrency2(baseDeductions + finalLopAmount);
+  const netSalary = roundCurrency2(grossEarnings - totalDeductions);
 
   const employeeCompanyId = normalizeCompanyId(params.employee.companyId);
   const effectiveOverride = params.companyOverride?.companyOverridden ? params.companyOverride : null;
@@ -2674,6 +2714,12 @@ export async function savePayrollRecord(
       workingDaysInMonth,
       presentDays,
       leaveDays,
+      lopDays,
+      calculatedLopAmount,
+      finalLopAmount,
+      lopCalculationBasis,
+      isLopManuallyAdjusted,
+      lopAdjustmentReason: isLopManuallyAdjusted ? lopAdjustmentReason : undefined,
       status: params.status,
       notes: params.notes?.trim().slice(0, 500) || undefined,
       createdBy: prev?.createdBy || actor.uid,
@@ -2695,6 +2741,8 @@ export async function savePayrollRecord(
             netSalary: prev.netSalary,
             currency: prev.currency || 'INR',
             companyId: prev.companyId || employeeCompanyId,
+            lopDays: prev.lopDays ?? 0,
+            finalLopAmount: prev.finalLopAmount ?? 0,
           }
         : undefined,
       updatedValues: {
@@ -2703,9 +2751,15 @@ export async function savePayrollRecord(
         currency,
         companyId: resolvedCompany.companyId,
         companyOverridden: resolvedCompany.isOverridden,
+        lopDays,
+        calculatedLopAmount,
+        finalLopAmount,
+        lopCalculationBasis,
+        isLopManuallyAdjusted,
+        lopAdjustmentReason: isLopManuallyAdjusted ? lopAdjustmentReason || '' : '',
         revisionReason: params.revisionReason || '',
       },
-      summary: `${params.status} ${resolvedCompany.shortName} payroll for ${params.employee.fullName} (${params.month}) · Net ${currency} ${netSalary}${resolvedCompany.isOverridden ? ' [Company Override]' : ''}${params.revisionReason ? ` · Reason: ${params.revisionReason}` : ''}`,
+      summary: `${params.status} ${resolvedCompany.shortName} payroll for ${params.employee.fullName} (${params.month}) · Net ${currency} ${netSalary}${lopDays > 0 || finalLopAmount > 0 ? ` · LOP ${lopDays}d (${currency} ${finalLopAmount}${isLopManuallyAdjusted ? ', Manual' : ''})` : ''}${isLopManuallyAdjusted && lopAdjustmentReason ? ` · LOP Reason: ${lopAdjustmentReason}` : ''}${resolvedCompany.isOverridden ? ' [Company Override]' : ''}${params.revisionReason ? ` · Reason: ${params.revisionReason}` : ''}`,
     });
 
     return { id, ...(payload as Omit<PayrollRecord, 'id'>) };
@@ -2714,7 +2768,10 @@ export async function savePayrollRecord(
       err instanceof Error &&
       (err.message.includes('revision reason') ||
         err.message.includes('INR') ||
-        err.message.includes('currency'))
+        err.message.includes('currency') ||
+        err.message.includes('LOP') ||
+        err.message.includes('Loss of Pay') ||
+        err.message.includes('working days'))
     ) {
       throw err;
     }
@@ -2787,6 +2844,32 @@ export async function bulkGeneratePayrollRecords(
       sal.currency || effective.currency
     );
 
+    const existingDraftWorkingDays =
+      existing && existing.status === 'Draft' && typeof existing.workingDaysInMonth === 'number'
+        ? existing.workingDaysInMonth
+        : workingDaysInMonth;
+    const preservedLopDays =
+      existing && existing.status === 'Draft'
+        ? Math.min(Math.max(0, Number(existing.lopDays ?? 0)), existingDraftWorkingDays)
+        : 0;
+    const salaryBasis = resolveConfiguredMonthlySalaryBasis({
+      salaryConfig: sal,
+      fallbackBasicSalary: sal.basicSalary,
+      fallbackHra: sal.hra,
+      fallbackOtherEarnings: sal.otherEarnings || [],
+    });
+    const lopMetrics = calculateLopMetrics({
+      configuredMonthlySalary: salaryBasis.monthlySalary,
+      workingDaysInMonth: existingDraftWorkingDays,
+      lopDays: preservedLopDays,
+    });
+    const preservedManualFlag = Boolean(
+      existing && existing.status === 'Draft' && existing.isLopManuallyAdjusted
+    );
+    const preservedFinalLopAmount = preservedManualFlag
+      ? roundCurrency2(Math.max(0, Number(existing?.finalLopAmount ?? lopMetrics.calculatedLopAmount)))
+      : lopMetrics.calculatedLopAmount;
+
     await savePayrollRecord(
       {
         employee: emp,
@@ -2798,9 +2881,15 @@ export async function bulkGeneratePayrollRecords(
         bonus: sal.defaultBonus || 0,
         deductions: sal.deductions || [],
         professionalTax: sal.professionalTax || 0,
-        workingDaysInMonth,
+        workingDaysInMonth: existingDraftWorkingDays,
         presentDays,
         leaveDays,
+        lopDays: preservedLopDays,
+        calculatedLopAmount: lopMetrics.calculatedLopAmount,
+        finalLopAmount: preservedFinalLopAmount,
+        lopCalculationBasis: existing?.lopCalculationBasis || salaryBasis.basisLabel,
+        isLopManuallyAdjusted: preservedManualFlag,
+        lopAdjustmentReason: preservedManualFlag ? existing?.lopAdjustmentReason : undefined,
         status: params.status,
         settings: params.settings,
       },

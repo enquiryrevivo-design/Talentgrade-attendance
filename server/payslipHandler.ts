@@ -248,6 +248,13 @@ function toPayslipPayload(raw: Record<string, unknown>): PayslipPdfInput['paysli
       typeof raw.workingDaysInMonth === 'number' ? raw.workingDaysInMonth : undefined,
     presentDays: typeof raw.presentDays === 'number' ? raw.presentDays : undefined,
     leaveDays: typeof raw.leaveDays === 'number' ? raw.leaveDays : undefined,
+    lopDays: typeof raw.lopDays === 'number' ? raw.lopDays : 0,
+    calculatedLopAmount:
+      typeof raw.calculatedLopAmount === 'number' ? raw.calculatedLopAmount : 0,
+    finalLopAmount: typeof raw.finalLopAmount === 'number' ? raw.finalLopAmount : 0,
+    lopCalculationBasis: raw.lopCalculationBasis ? String(raw.lopCalculationBasis) : undefined,
+    isLopManuallyAdjusted: Boolean(raw.isLopManuallyAdjusted),
+    lopAdjustmentReason: raw.lopAdjustmentReason ? String(raw.lopAdjustmentReason) : undefined,
     status: raw.status ? String(raw.status) : undefined,
     notes: raw.notes ? String(raw.notes) : undefined,
   };
