@@ -190,11 +190,15 @@
         "punchInLng": { "type": "number" },
         "punchInAccuracy": { "type": "number" },
         "punchInPhotoId": { "type": "string", "maxLength": 128 },
+        "punchInPhotoExpired": { "type": "boolean" },
+        "punchInPhotoExpiredAt": { "type": "string", "maxLength": 40 },
         "punchOutTime": { "type": "string", "maxLength": 40 },
         "punchOutLat": { "type": "number" },
         "punchOutLng": { "type": "number" },
         "punchOutAccuracy": { "type": "number" },
         "punchOutPhotoId": { "type": "string", "maxLength": 128 },
+        "punchOutPhotoExpired": { "type": "boolean" },
+        "punchOutPhotoExpiredAt": { "type": "string", "maxLength": 40 },
         "workingMinutes": { "type": "number" },
         "status": {
           "type": "string",
@@ -246,7 +250,7 @@
         "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
         "assetType": {
           "type": "string",
-          "enum": ["company_logo", "profile_photo", "attachment", "expense_receipt", "asset_photo", "onboarding_document", "lifecycle_attachment", "promotion_document", "announcement_attachment"]
+          "enum": ["company_logo", "profile_photo", "attachment", "attendance_regularization_photo", "expense_receipt", "asset_photo", "onboarding_document", "lifecycle_attachment", "promotion_document", "announcement_attachment"]
         },
         "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
         "mimeType": { "type": "string", "maxLength": 80 },
@@ -284,6 +288,9 @@
         "originalWorkingMinutes": { "type": "number" },
         "reason": { "type": "string", "minLength": 3, "maxLength": 500 },
         "attachmentAssetId": { "type": "string", "maxLength": 128 },
+        "attachmentIsImage": { "type": "boolean" },
+        "attachmentExpired": { "type": "boolean" },
+        "attachmentExpiredAt": { "type": "string", "maxLength": 40 },
         "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
         "reviewedBy": { "type": "string", "maxLength": 128 },
         "reviewedByName": { "type": "string", "maxLength": 120 },
@@ -1476,6 +1483,83 @@
         "viewedAtIso",
         "viewedAt"
       ]
+    },
+    "AttendancePhotoRetentionState": {
+      "title": "AttendancePhotoRetentionState",
+      "description": "30-day attendance photo retention policy status, storage usage, and last/next cleanup metadata.",
+      "type": "object",
+      "properties": {
+        "retentionDays": { "type": "number" },
+        "totalStoredPhotos": { "type": "number" },
+        "totalPunchPhotos": { "type": "number" },
+        "totalRegularizationPhotos": { "type": "number" },
+        "storageBytesUsed": { "type": "number" },
+        "deletedLastCleanup": { "type": "number" },
+        "deletedTotalLifetime": { "type": "number" },
+        "lastCleanupAtIso": { "type": "string", "maxLength": 40 },
+        "nextScheduledCleanupIso": { "type": "string", "maxLength": 40 },
+        "failedDeletionsCount": { "type": "number" },
+        "failedDeletions": { "type": "array" },
+        "status": { "type": "string", "enum": ["Idle", "Running", "Completed", "Completed with Errors", "Failed"] },
+        "lastRunMode": { "type": "string", "enum": ["manual", "scheduled_daily"] },
+        "lastTriggeredByUid": { "type": "string", "maxLength": 128 },
+        "lastTriggeredByName": { "type": "string", "maxLength": 120 },
+        "lastErrorMessage": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "retentionDays",
+        "totalStoredPhotos",
+        "totalPunchPhotos",
+        "totalRegularizationPhotos",
+        "storageBytesUsed",
+        "deletedLastCleanup",
+        "deletedTotalLifetime",
+        "failedDeletionsCount",
+        "failedDeletions",
+        "status",
+        "updatedAt"
+      ]
+    },
+    "AttendancePhotoCleanupLog": {
+      "title": "AttendancePhotoCleanupLog",
+      "description": "Immutable daily or manual attendance photo cleanup execution history and failure log.",
+      "type": "object",
+      "properties": {
+        "runAtIso": { "type": "string", "maxLength": 40 },
+        "mode": { "type": "string", "enum": ["manual", "scheduled_daily"] },
+        "cutoffIso": { "type": "string", "maxLength": 40 },
+        "retentionDays": { "type": "number" },
+        "scannedCount": { "type": "number" },
+        "deletedCount": { "type": "number" },
+        "failedCount": { "type": "number" },
+        "freedBytes": { "type": "number" },
+        "remainingPhotosCount": { "type": "number" },
+        "remainingStorageBytes": { "type": "number" },
+        "triggeredByUid": { "type": "string", "maxLength": 128 },
+        "triggeredByName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Idle", "Running", "Completed", "Completed with Errors", "Failed"] },
+        "failedItems": { "type": "array" },
+        "errorSummary": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "runAtIso",
+        "mode",
+        "cutoffIso",
+        "retentionDays",
+        "scannedCount",
+        "deletedCount",
+        "failedCount",
+        "freedBytes",
+        "remainingPhotosCount",
+        "remainingStorageBytes",
+        "triggeredByUid",
+        "triggeredByName",
+        "status",
+        "failedItems",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -1626,6 +1710,14 @@
     "/announcementViews/{viewId}": {
       "schema": { "$ref": "#/entities/AnnouncementViewReceipt" },
       "description": "Announcement read receipts for HR/Admin engagement tracking."
+    },
+    "/attendancePhotoRetention/{docId}": {
+      "schema": { "$ref": "#/entities/AttendancePhotoRetentionState" },
+      "description": "30-day attendance photo retention status, storage usage, and cleanup summary."
+    },
+    "/attendancePhotoCleanupLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AttendancePhotoCleanupLog" },
+      "description": "Immutable execution logs for automatic and manual attendance photo cleanups."
     }
   }
 }

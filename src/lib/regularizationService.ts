@@ -110,6 +110,7 @@ export async function submitAttendanceRegularization(params: {
   requestedPunchOut: string;
   reason: string;
   attachmentAssetId?: string;
+  attachmentIsImage?: boolean;
 }): Promise<AttendanceCorrection> {
   const schedule = getEffectiveSchedule(params.employee, params.settings);
   const timezone = schedule.timezone;
@@ -220,6 +221,7 @@ export async function submitAttendanceRegularization(params: {
             typeof existingRec?.workingMinutes === 'number' ? existingRec.workingMinutes : undefined,
           reason: normalizedReason,
           attachmentAssetId: params.attachmentAssetId || undefined,
+          attachmentIsImage: params.attachmentAssetId ? Boolean(params.attachmentIsImage) : undefined,
           status: 'Pending',
           submittedAtIso: serverTimeIso,
           createdAt: serverTimestamp(),
@@ -328,6 +330,7 @@ export async function submitAttendanceRegularization(params: {
       originalWorkingMinutes: existingRec?.workingMinutes,
       reason: normalizedReason,
       attachmentAssetId: params.attachmentAssetId,
+      attachmentIsImage: params.attachmentAssetId ? Boolean(params.attachmentIsImage) : undefined,
       status: 'Pending',
       submittedAtIso: serverTimeIso,
       createdAt: serverTimeIso,
@@ -490,11 +493,15 @@ export async function reviewAttendanceRegularization(params: {
             punchInLng: prevRec?.punchInLng,
             punchInAccuracy: prevRec?.punchInAccuracy,
             punchInPhotoId: prevRec?.punchInPhotoId,
+            punchInPhotoExpired: prevRec?.punchInPhotoExpired,
+            punchInPhotoExpiredAt: prevRec?.punchInPhotoExpiredAt,
             punchOutTime: appliedSnapshot.punchOutTime,
             punchOutLat: prevRec?.punchOutLat,
             punchOutLng: prevRec?.punchOutLng,
             punchOutAccuracy: prevRec?.punchOutAccuracy,
             punchOutPhotoId: prevRec?.punchOutPhotoId,
+            punchOutPhotoExpired: prevRec?.punchOutPhotoExpired,
+            punchOutPhotoExpiredAt: prevRec?.punchOutPhotoExpiredAt,
             workingMinutes: appliedSnapshot.workingMinutes,
             status: appliedSnapshot.status,
             isLate: appliedSnapshot.isLate,

@@ -235,7 +235,11 @@ export function enumerateDates(startDate: string, endDate: string): string[] {
   return dates;
 }
 
-export async function compressImageFile(file: File, maxDim = 512): Promise<string> {
+export async function compressImageFile(
+  file: File,
+  maxDim = 512,
+  quality = 0.8
+): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error('Please choose a valid image file.');
   }
@@ -256,7 +260,7 @@ export async function compressImageFile(file: File, maxDim = 512): Promise<strin
           return;
         }
         ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.8));
+        resolve(canvas.toDataURL('image/jpeg', quality));
       };
       img.onerror = () => reject(new Error('Invalid image file.'));
       img.src = String(reader.result);
@@ -1863,9 +1867,26 @@ export async function fetchAttendancePhoto(photoId: string): Promise<AttendanceP
   }
 }
 
-export async function deleteAttendancePhoto(photoId: string, actor: Employee): Promise<void> {
+export async function deleteAttendancePhoto(
+  photoId: string,
+  actor: Employee,
+  parentMeta?: { attendanceRecordId?: string; punchType?: 'in' | 'out' }
+): Promise<void> {
   try {
     await deleteDoc(doc(db, 'attendancePhotos', photoId));
+    if (parentMeta?.attendanceRecordId && (parentMeta.punchType === 'in' || parentMeta.punchType === 'out')) {
+      const nowIso = new Date().toISOString();
+      const recRef = doc(db, 'attendanceRecords', parentMeta.attendanceRecordId);
+      const recSnap = await getDoc(recRef).catch(() => null);
+      if (recSnap?.exists()) {
+        await updateDoc(
+          recRef,
+          parentMeta.punchType === 'in'
+            ? { punchInPhotoExpired: true, punchInPhotoExpiredAt: nowIso, updatedAt: serverTimestamp() }
+            : { punchOutPhotoExpired: true, punchOutPhotoExpiredAt: nowIso, updatedAt: serverTimestamp() }
+        ).catch(() => {});
+      }
+    }
     await writeAuditLog({
       actor,
       action: 'DELETE_ATTENDANCE_PHOTO',
@@ -1965,11 +1986,15 @@ export async function editAttendanceDirectly(params: {
         punchInLng: prev?.punchInLng,
         punchInAccuracy: prev?.punchInAccuracy,
         punchInPhotoId: prev?.punchInPhotoId,
+        punchInPhotoExpired: prev?.punchInPhotoExpired,
+        punchInPhotoExpiredAt: prev?.punchInPhotoExpiredAt,
         punchOutTime: punchOutIso || prev?.punchOutTime,
         punchOutLat: prev?.punchOutLat,
         punchOutLng: prev?.punchOutLng,
         punchOutAccuracy: prev?.punchOutAccuracy,
         punchOutPhotoId: prev?.punchOutPhotoId,
+        punchOutPhotoExpired: prev?.punchOutPhotoExpired,
+        punchOutPhotoExpiredAt: prev?.punchOutPhotoExpiredAt,
         workingMinutes,
         status: params.status,
         isLate: params.status === 'Late',
@@ -2102,11 +2127,15 @@ export async function reviewAttendanceCorrection(params: {
             punchInLng: prevRec?.punchInLng,
             punchInAccuracy: prevRec?.punchInAccuracy,
             punchInPhotoId: prevRec?.punchInPhotoId,
+            punchInPhotoExpired: prevRec?.punchInPhotoExpired,
+            punchInPhotoExpiredAt: prevRec?.punchInPhotoExpiredAt,
             punchOutTime: punchOutIso,
             punchOutLat: prevRec?.punchOutLat,
             punchOutLng: prevRec?.punchOutLng,
             punchOutAccuracy: prevRec?.punchOutAccuracy,
             punchOutPhotoId: prevRec?.punchOutPhotoId,
+            punchOutPhotoExpired: prevRec?.punchOutPhotoExpired,
+            punchOutPhotoExpiredAt: prevRec?.punchOutPhotoExpiredAt,
             workingMinutes,
             status: nextStatus,
             isLate: false,

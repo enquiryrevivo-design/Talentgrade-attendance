@@ -218,6 +218,29 @@ export {
   type CompanyAnnouncement,
 } from '../../shared/announcementEngine';
 
+export {
+  ATTENDANCE_PHOTO_RETENTION_DAYS,
+  ATTENDANCE_PHOTO_RETENTION_MS,
+  EXPIRED_PHOTO_PLACEHOLDER,
+  NON_ATTENDANCE_MEDIA_ASSET_TYPES,
+  computeNextScheduledCleanupIso,
+  computePhotoRetentionCutoffMs,
+  estimateDataUrlBytes,
+  formatStorageBytes,
+  isAttendancePhotoExpired,
+  isVerifiedAttendancePhotoDoc,
+  isVerifiedAttendanceRegularizationPhotoAsset,
+  parseTimestampMs,
+  resolveAttendancePhotoDisplayState,
+  shouldTriggerDailyAutoCleanup,
+  type AttendancePhotoCleanupFailure,
+  type AttendancePhotoCleanupLog,
+  type AttendancePhotoCleanupMode,
+  type AttendancePhotoDisplayState,
+  type AttendancePhotoRetentionState,
+  type AttendancePhotoRetentionStatus,
+} from '../../shared/attendancePhotoRetention';
+
 import type { CompanyId, CompanyProfileConfig, SupportedCurrency } from '../../shared/companyConfig';
 import type { LeavePolicyConfig, LeaveType } from '../../shared/leaveAccrualEngine';
 import type {
@@ -376,11 +399,15 @@ export interface AttendanceRecord {
   punchInLng?: number;
   punchInAccuracy?: number;
   punchInPhotoId?: string;
+  punchInPhotoExpired?: boolean;
+  punchInPhotoExpiredAt?: string;
   punchOutTime?: string; // ISO string
   punchOutLat?: number;
   punchOutLng?: number;
   punchOutAccuracy?: number;
   punchOutPhotoId?: string;
+  punchOutPhotoExpired?: boolean;
+  punchOutPhotoExpiredAt?: string;
   workingMinutes: number;
   status: AttendanceStatus;
   isLate: boolean;
@@ -411,6 +438,7 @@ export interface MediaAsset {
     | 'company_logo'
     | 'profile_photo'
     | 'attachment'
+    | 'attendance_regularization_photo'
     | 'expense_receipt'
     | 'asset_photo'
     | 'onboarding_document'
@@ -452,6 +480,9 @@ export interface AttendanceCorrection {
   originalWorkingMinutes?: number;
   reason: string;
   attachmentAssetId?: string;
+  attachmentIsImage?: boolean;
+  attachmentExpired?: boolean;
+  attachmentExpiredAt?: string;
   status: CorrectionStatus;
   reviewedBy?: string;
   reviewedByName?: string;

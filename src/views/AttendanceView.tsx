@@ -29,11 +29,15 @@ import {
   AttendanceRecord,
   AttendanceStatus,
   Employee,
+  EXPIRED_PHOTO_PLACEHOLDER,
+  isAttendancePhotoExpired,
   REGULARIZATION_REQUEST_TYPES,
   REGULARIZATION_TYPE_LABELS,
   RegularizationRequestType,
+  resolveAttendancePhotoDisplayState,
 } from '../types/hr';
 import {
+  compressImageFile,
   deleteAttendancePhoto,
   editAttendanceDirectly,
   fetchAllEmployees,
@@ -323,17 +327,28 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
   const handleDeletePhoto = async (photoId: string, which: 'in' | 'out') => {
     if (!photoModal) return;
     try {
-      await deleteAttendancePhoto(photoId, employee);
+      await deleteAttendancePhoto(photoId, employee, {
+        attendanceRecordId: photoModal.record.id,
+        punchType: which,
+      });
       showToast('Attendance photo permanently deleted.', 'success');
+      const nowIso = new Date().toISOString();
       setPhotoModal((prev) =>
         prev
           ? {
               ...prev,
+              record: {
+                ...prev.record,
+                ...(which === 'in'
+                  ? { punchInPhotoExpired: true, punchInPhotoExpiredAt: nowIso }
+                  : { punchOutPhotoExpired: true, punchOutPhotoExpiredAt: nowIso }),
+              },
               inPhoto: which === 'in' ? null : prev.inPhoto,
               outPhoto: which === 'out' ? null : prev.outPhoto,
             }
           : null
       );
+      await loadAll();
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Failed to delete photo', 'error');
     }
@@ -345,15 +360,33 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
     setSubmittingReg(true);
     try {
       let attachmentAssetId: string | undefined;
+      let attachmentIsImage = false;
       if (regFile) {
-        const dataUrl = await readFileAsDataUrl(regFile);
-        attachmentAssetId = await uploadMediaAsset({
-          ownerUid: employee.uid,
-          assetType: 'attachment',
-          fileName: regFile.name,
-          mimeType: regFile.type || 'application/octet-stream',
-          dataUrl,
-        });
+        if (regFile.type.startsWith('image/')) {
+          attachmentIsImage = true;
+          let compressedDataUrl = await compressImageFile(regFile, 960, 0.76);
+          if (compressedDataUrl.length > 680_000) {
+            compressedDataUrl = await compressImageFile(regFile, 720, 0.65);
+          }
+          attachmentAssetId = await uploadMediaAsset({
+            ownerUid: employee.uid,
+            companyId: employee.companyId,
+            assetType: 'attendance_regularization_photo',
+            fileName: regFile.name,
+            mimeType: 'image/jpeg',
+            dataUrl: compressedDataUrl,
+          });
+        } else {
+          const dataUrl = await readFileAsDataUrl(regFile);
+          attachmentAssetId = await uploadMediaAsset({
+            ownerUid: employee.uid,
+            companyId: employee.companyId,
+            assetType: 'attachment',
+            fileName: regFile.name,
+            mimeType: regFile.type || 'application/octet-stream',
+            dataUrl,
+          });
+        }
       }
       await submitAttendanceRegularization({
         employee,
@@ -364,6 +397,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
         requestedPunchOut: regOut,
         reason: regReason,
         attachmentAssetId,
+        attachmentIsImage,
       });
       showToast('Attendance Regularization request submitted and queued for approval.', 'success');
       setRegModalOpen(false);
@@ -430,10 +464,21 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
     }
   };
 
-  const openAttachment = async (assetId: string) => {
+  const openAttachment = async (assetId: string, corrItem?: AttendanceCorrection) => {
+    if (corrItem?.attachmentExpired) {
+      showToast(EXPIRED_PHOTO_PLACEHOLDER, 'info');
+      return;
+    }
     const asset = await fetchMediaAsset(assetId);
     if (!asset) {
-      showToast('Attachment not found', 'error');
+      const likelyExpired =
+        Boolean(corrItem?.attachmentIsImage) ||
+        isAttendancePhotoExpired({
+          capturedAt: corrItem?.submittedAtIso || corrItem?.createdAt,
+          fallbackDate: corrItem?.date,
+          nowMs: Date.now(),
+        });
+      showToast(likelyExpired ? EXPIRED_PHOTO_PLACEHOLDER : 'Attachment not found', likelyExpired ? 'info' : 'error');
       return;
     }
     const link = document.createElement('a');
@@ -776,7 +821,10 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
-                            {(rec.punchInPhotoId || rec.punchOutPhotoId) && (
+                            {(rec.punchInPhotoId ||
+                              rec.punchOutPhotoId ||
+                              rec.punchInPhotoExpired ||
+                              rec.punchOutPhotoExpired) && (
                               <button
                                 type="button"
                                 onClick={() => openPhotoInspector(rec)}
@@ -1020,14 +1068,21 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
 
                         <div className="flex flex-wrap items-center gap-4 text-[11px] text-zinc-500 dark:text-zinc-400">
                           {reqItem.attachmentAssetId && (
-                            <button
-                              type="button"
-                              onClick={() => openAttachment(reqItem.attachmentAssetId!)}
-                              className="inline-flex items-center gap-1 text-[#B5121B] dark:text-red-400 hover:underline font-medium"
-                            >
-                              <Paperclip className="w-3 h-3" />
-                              Download Supporting Attachment
-                            </button>
+                            reqItem.attachmentExpired ? (
+                              <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 italic">
+                                <Clock className="w-3 h-3" />
+                                {EXPIRED_PHOTO_PLACEHOLDER}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => openAttachment(reqItem.attachmentAssetId!, reqItem)}
+                                className="inline-flex items-center gap-1 text-[#B5121B] dark:text-red-400 hover:underline font-medium"
+                              >
+                                <Paperclip className="w-3 h-3" />
+                                Download Supporting Attachment
+                              </button>
+                            )
                           )}
                           {reqItem.reviewedByName && (
                             <span>
@@ -1146,14 +1201,21 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
                           {item.reason}
                         </div>
                         {item.attachmentAssetId && (
-                          <button
-                            type="button"
-                            onClick={() => openAttachment(item.attachmentAssetId!)}
-                            className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#B5121B] dark:text-red-400 hover:underline"
-                          >
-                            <Paperclip className="w-3 h-3" />
-                            Attachment
-                          </button>
+                          item.attachmentExpired ? (
+                            <div className="mt-1 inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400 italic">
+                              <Clock className="w-3 h-3" />
+                              {EXPIRED_PHOTO_PLACEHOLDER}
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openAttachment(item.attachmentAssetId!, item)}
+                              className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#B5121B] dark:text-red-400 hover:underline"
+                            >
+                              <Paperclip className="w-3 h-3" />
+                              Attachment
+                            </button>
+                          )
                         )}
                       </td>
                       <td className="py-3 px-3 font-mono tabular-nums whitespace-nowrap">
@@ -1229,6 +1291,20 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
               {(['in', 'out'] as const).map((side) => {
                 const photo = side === 'in' ? photoModal.inPhoto : photoModal.outPhoto;
                 const time = side === 'in' ? photoModal.record.punchInTime : photoModal.record.punchOutTime;
+                const photoId =
+                  side === 'in' ? photoModal.record.punchInPhotoId : photoModal.record.punchOutPhotoId;
+                const expiredFlag =
+                  side === 'in'
+                    ? photoModal.record.punchInPhotoExpired
+                    : photoModal.record.punchOutPhotoExpired;
+                const display = resolveAttendancePhotoDisplayState({
+                  photoId,
+                  photoDataUrl: photo?.dataUrl,
+                  expiredFlag,
+                  recordDate: photoModal.record.date,
+                  referenceTime: time,
+                });
+
                 return (
                   <div key={side} className="space-y-2">
                     <div className="flex items-center justify-between text-xs font-medium">
@@ -1237,10 +1313,10 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
                         {formatTimeDisplay(time, photoModal.record.timezone || mySchedule.timezone)}
                       </span>
                     </div>
-                    {photo ? (
+                    {display.status === 'available' && photo ? (
                       <div className="space-y-2">
                         <img
-                          src={photo.dataUrl}
+                          src={display.dataUrl}
                           alt={`${side} attendance`}
                           className="w-full aspect-[4/3] object-cover rounded-xl border border-zinc-200 dark:border-zinc-800"
                         />
@@ -1255,9 +1331,16 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
                           </button>
                         )}
                       </div>
+                    ) : display.status === 'expired' ? (
+                      <div className="aspect-[4/3] rounded-xl border border-dashed border-amber-300 dark:border-amber-800/70 bg-amber-50/40 dark:bg-amber-950/20 flex flex-col items-center justify-center p-4 text-center gap-2">
+                        <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                        <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                          {display.message}
+                        </span>
+                      </div>
                     ) : (
                       <div className="aspect-[4/3] rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-xs text-zinc-400">
-                        No photo recorded
+                        {display.message}
                       </div>
                     )}
                   </div>
@@ -1454,7 +1537,9 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
               </div>
 
               <div>
-                <label className="block font-medium mb-1">Supporting Attachment (optional, max 500 KB)</label>
+                <label className="block font-medium mb-1">
+                  Supporting Attachment (optional · images compressed automatically, PDF max 500 KB)
+                </label>
                 <input
                   type="file"
                   accept="image/*,.pdf"

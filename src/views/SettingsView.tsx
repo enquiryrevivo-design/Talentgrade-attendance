@@ -44,6 +44,7 @@ import {
 import { syncReminderSnapshotToServer } from '../lib/pushService';
 import { SmartAttendanceRemindersCard } from '../components/SmartAttendanceRemindersCard';
 import { AdminSmartRemindersPanel } from '../components/AdminSmartRemindersPanel';
+import { AttendancePhotoRetentionPanel } from '../components/AttendancePhotoRetentionPanel';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 
 const WEEKDAYS = [
@@ -62,7 +63,15 @@ export function SettingsView() {
   const { showToast } = useToast();
 
   const [tab, setTab] = useState<
-    'company' | 'rules' | 'reminders' | 'my_reminders' | 'celebrations' | 'permissions' | 'departments' | 'audit'
+    | 'company'
+    | 'rules'
+    | 'retention'
+    | 'reminders'
+    | 'my_reminders'
+    | 'celebrations'
+    | 'permissions'
+    | 'departments'
+    | 'audit'
   >('company');
   const [form, setForm] = useState<Omit<CompanySettings, 'updatedAt' | 'updatedBy'> | null>(null);
   const [saving, setSaving] = useState(false);
@@ -400,6 +409,7 @@ export function SettingsView() {
           [
             { id: 'company', label: 'Company Profile' },
             { id: 'rules', label: 'Default Working Rules' },
+            { id: 'retention', label: 'Attendance Photo Retention' },
             { id: 'reminders', label: 'Smart Attendance Reminders' },
             { id: 'my_reminders', label: 'My Notification Devices' },
             { id: 'celebrations', label: 'Celebrations' },
@@ -936,6 +946,9 @@ export function SettingsView() {
           </button>
         </form>
       )}
+
+      {/* TAB 2R: ATTENDANCE PHOTO RETENTION */}
+      {tab === 'retention' && <AttendancePhotoRetentionPanel />}
 
       {/* TAB 2A: SMART ATTENDANCE REMINDERS (SUPER ADMIN POLICY & AUDIT) */}
       {tab === 'reminders' && (

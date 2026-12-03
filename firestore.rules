@@ -234,8 +234,8 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'employeeId', 'employeeUid', 'employeeName', 'department', 'managerUid', 'date', 'timezone',
-          'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy', 'punchInPhotoId',
-          'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy', 'punchOutPhotoId',
+          'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy', 'punchInPhotoId', 'punchInPhotoExpired', 'punchInPhotoExpiredAt',
+          'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy', 'punchOutPhotoId', 'punchOutPhotoExpired', 'punchOutPhotoExpiredAt',
           'workingMinutes', 'status', 'isLate', 'lateByMinutes', 'notes', 'createdAt', 'updatedAt'
         ]) &&
         isStringSize(data.employeeId, 1, 128) &&
@@ -250,11 +250,15 @@ service cloud.firestore {
         (!( 'punchInLng' in data ) || data.punchInLng is number) &&
         (!( 'punchInAccuracy' in data ) || data.punchInAccuracy is number) &&
         isOptionalStringSize(data, 'punchInPhotoId', 128) &&
+        (!( 'punchInPhotoExpired' in data ) || data.punchInPhotoExpired is bool) &&
+        isOptionalStringSize(data, 'punchInPhotoExpiredAt', 40) &&
         isOptionalStringSize(data, 'punchOutTime', 40) &&
         (!( 'punchOutLat' in data ) || data.punchOutLat is number) &&
         (!( 'punchOutLng' in data ) || data.punchOutLng is number) &&
         (!( 'punchOutAccuracy' in data ) || data.punchOutAccuracy is number) &&
         isOptionalStringSize(data, 'punchOutPhotoId', 128) &&
+        (!( 'punchOutPhotoExpired' in data ) || data.punchOutPhotoExpired is bool) &&
+        isOptionalStringSize(data, 'punchOutPhotoExpiredAt', 40) &&
         data.workingMinutes is number && data.workingMinutes >= 0 && data.workingMinutes <= 1440 &&
         data.status in ['Present', 'Late', 'Half Day', 'Absent', 'Leave', 'Incomplete Attendance', 'Holiday', 'Weekly Off'] &&
         data.isLate is bool &&
@@ -289,7 +293,7 @@ service cloud.firestore {
         data.keys().hasOnly(['ownerUid', 'companyId', 'assetType', 'fileName', 'mimeType', 'dataUrl', 'createdAt']) &&
         isStringSize(data.ownerUid, 1, 128) &&
         (!( 'companyId' in data ) || data.companyId in ['talentgrade', 'mygrade']) &&
-        data.assetType in ['company_logo', 'profile_photo', 'attachment', 'expense_receipt', 'asset_photo', 'onboarding_document', 'lifecycle_attachment', 'promotion_document', 'announcement_attachment'] &&
+        data.assetType in ['company_logo', 'profile_photo', 'attachment', 'attendance_regularization_photo', 'expense_receipt', 'asset_photo', 'onboarding_document', 'lifecycle_attachment', 'promotion_document', 'announcement_attachment'] &&
         isStringSize(data.fileName, 1, 160) &&
         isStringSize(data.mimeType, 3, 80) &&
         isStringSize(data.dataUrl, 10, 750000) &&
@@ -306,7 +310,8 @@ service cloud.firestore {
           'date', 'timezone', 'attendanceRecordId', 'requestType',
           'requestedPunchIn', 'requestedPunchOut',
           'originalPunchInTime', 'originalPunchOutTime', 'originalStatus', 'originalWorkingMinutes',
-          'reason', 'attachmentAssetId', 'status', 'reviewedBy', 'reviewedByName', 'reviewedByRole',
+          'reason', 'attachmentAssetId', 'attachmentIsImage', 'attachmentExpired', 'attachmentExpiredAt',
+          'status', 'reviewedBy', 'reviewedByName', 'reviewedByRole',
           'reviewComment', 'appliedChanges', 'submittedAtIso', 'reviewedAt', 'createdAt'
         ]) &&
         isStringSize(data.employeeId, 1, 128) &&
@@ -329,6 +334,9 @@ service cloud.firestore {
         (!( 'originalWorkingMinutes' in data ) || (data.originalWorkingMinutes is number && data.originalWorkingMinutes >= 0 && data.originalWorkingMinutes <= 1440)) &&
         isStringSize(data.reason, 3, 500) &&
         isOptionalStringSize(data, 'attachmentAssetId', 128) &&
+        (!( 'attachmentIsImage' in data ) || data.attachmentIsImage is bool) &&
+        (!( 'attachmentExpired' in data ) || data.attachmentExpired is bool) &&
+        isOptionalStringSize(data, 'attachmentExpiredAt', 40) &&
         data.status in ['Pending', 'Approved', 'Rejected'] &&
         isOptionalStringSize(data, 'reviewedBy', 128) &&
         isOptionalStringSize(data, 'reviewedByName', 120) &&
@@ -338,6 +346,66 @@ service cloud.firestore {
         isOptionalStringSize(data, 'submittedAtIso', 40) &&
         (!( 'reviewedAt' in data ) || data.reviewedAt is timestamp) &&
         data.createdAt is timestamp;
+    }
+
+    function isValidAttendancePhotoRetentionState(data) {
+      return data.keys().hasAll([
+          'retentionDays', 'totalStoredPhotos', 'totalPunchPhotos', 'totalRegularizationPhotos',
+          'storageBytesUsed', 'deletedLastCleanup', 'deletedTotalLifetime',
+          'failedDeletionsCount', 'failedDeletions', 'status', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'retentionDays', 'totalStoredPhotos', 'totalPunchPhotos', 'totalRegularizationPhotos',
+          'storageBytesUsed', 'deletedLastCleanup', 'deletedTotalLifetime',
+          'lastCleanupAtIso', 'nextScheduledCleanupIso', 'failedDeletionsCount', 'failedDeletions',
+          'status', 'lastRunMode', 'lastTriggeredByUid', 'lastTriggeredByName', 'lastErrorMessage', 'updatedAt'
+        ]) &&
+        data.retentionDays == 30 &&
+        data.totalStoredPhotos is number && data.totalStoredPhotos >= 0 &&
+        data.totalPunchPhotos is number && data.totalPunchPhotos >= 0 &&
+        data.totalRegularizationPhotos is number && data.totalRegularizationPhotos >= 0 &&
+        data.storageBytesUsed is number && data.storageBytesUsed >= 0 &&
+        data.deletedLastCleanup is number && data.deletedLastCleanup >= 0 &&
+        data.deletedTotalLifetime is number && data.deletedTotalLifetime >= 0 &&
+        isOptionalStringSize(data, 'lastCleanupAtIso', 40) &&
+        isOptionalStringSize(data, 'nextScheduledCleanupIso', 40) &&
+        data.failedDeletionsCount is number && data.failedDeletionsCount >= 0 &&
+        data.failedDeletions is list && data.failedDeletions.size() <= 200 &&
+        data.status in ['Idle', 'Running', 'Completed', 'Completed with Errors', 'Failed'] &&
+        (!( 'lastRunMode' in data ) || data.lastRunMode in ['manual', 'scheduled_daily']) &&
+        isOptionalStringSize(data, 'lastTriggeredByUid', 128) &&
+        isOptionalStringSize(data, 'lastTriggeredByName', 120) &&
+        isOptionalStringSize(data, 'lastErrorMessage', 500) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttendancePhotoCleanupLog(data) {
+      return data.keys().hasAll([
+          'runAtIso', 'mode', 'cutoffIso', 'retentionDays', 'scannedCount', 'deletedCount',
+          'failedCount', 'freedBytes', 'remainingPhotosCount', 'remainingStorageBytes',
+          'triggeredByUid', 'triggeredByName', 'status', 'failedItems', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'runAtIso', 'mode', 'cutoffIso', 'retentionDays', 'scannedCount', 'deletedCount',
+          'failedCount', 'freedBytes', 'remainingPhotosCount', 'remainingStorageBytes',
+          'triggeredByUid', 'triggeredByName', 'status', 'failedItems', 'errorSummary', 'createdAt'
+        ]) &&
+        isStringSize(data.runAtIso, 10, 40) &&
+        data.mode in ['manual', 'scheduled_daily'] &&
+        isStringSize(data.cutoffIso, 10, 40) &&
+        data.retentionDays == 30 &&
+        data.scannedCount is number && data.scannedCount >= 0 &&
+        data.deletedCount is number && data.deletedCount >= 0 &&
+        data.failedCount is number && data.failedCount >= 0 &&
+        data.freedBytes is number && data.freedBytes >= 0 &&
+        data.remainingPhotosCount is number && data.remainingPhotosCount >= 0 &&
+        data.remainingStorageBytes is number && data.remainingStorageBytes >= 0 &&
+        isStringSize(data.triggeredByUid, 1, 128) &&
+        isStringSize(data.triggeredByName, 1, 120) &&
+        data.status in ['Idle', 'Running', 'Completed', 'Completed with Errors', 'Failed'] &&
+        data.failedItems is list && data.failedItems.size() <= 200 &&
+        isOptionalStringSize(data, 'errorSummary', 500) &&
+        data.createdAt == request.time;
     }
 
     function isValidRegularizationLock(data) {
@@ -1554,14 +1622,20 @@ service cloud.firestore {
         isActiveEmployee() &&
         incoming().employeeUid == request.auth.uid;
       allow update: if isValidId(correctionId) && isValidAttendanceCorrection(incoming()) &&
-        incoming().createdAt == existing().createdAt &&
-        existing().status == 'Pending' &&
-        incoming().status in ['Approved', 'Rejected'] &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'status', 'reviewedBy', 'reviewedByName', 'reviewedByRole', 'reviewComment', 'reviewedAt', 'appliedChanges'
-        ]) && (
-          isSuperAdmin() ||
-          (hasLeaderPermission('canApproveCorrections') && existing().employeeUid != request.auth.uid)
+        incoming().createdAt == existing().createdAt && (
+          (existing().status == 'Pending' &&
+            incoming().status in ['Approved', 'Rejected'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'reviewedBy', 'reviewedByName', 'reviewedByRole', 'reviewComment', 'reviewedAt', 'appliedChanges'
+            ]) && (
+              isSuperAdmin() ||
+              (hasLeaderPermission('canApproveCorrections') && existing().employeeUid != request.auth.uid)
+            )) ||
+          (isSuperAdmin() &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'attachmentExpired', 'attachmentExpiredAt', 'attachmentIsImage'
+            ]))
         );
       allow delete: if isSuperAdmin() && isValidId(correctionId);
     }
@@ -2430,6 +2504,20 @@ service cloud.firestore {
         viewId == (incoming().announcementId + '_' + request.auth.uid) &&
         exists(/databases/$(database)/documents/companyAnnouncements/$(incoming().announcementId));
       allow delete: if isValidId(viewId) && isSuperAdmin();
+    }
+
+    match /attendancePhotoRetention/{docId} {
+      allow get: if hasAuth() && isSuperAdmin() && isValidId(docId);
+      allow list: if isBootstrappedAdmin() || isSuperAdmin();
+      allow create, update: if isSuperAdmin() && isValidId(docId) && isValidAttendancePhotoRetentionState(incoming());
+      allow delete: if false;
+    }
+
+    match /attendancePhotoCleanupLogs/{logId} {
+      allow get: if hasAuth() && isSuperAdmin() && isValidId(logId);
+      allow list: if isBootstrappedAdmin() || isSuperAdmin();
+      allow create: if isSuperAdmin() && isValidId(logId) && isValidAttendancePhotoCleanupLog(incoming());
+      allow update, delete: if false;
     }
   }
 }

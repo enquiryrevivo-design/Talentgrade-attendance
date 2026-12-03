@@ -32,6 +32,11 @@ import {
 import { normalizeCompanyId } from '../shared/companyConfig.js';
 import { SmartAttendanceReminderService } from './pushScheduler.js';
 import { handlePayslipPdfRequest } from './payslipHandler.js';
+import {
+  createFirestoreRestRetentionStore,
+  executeAttendancePhotoRetentionCleanup,
+  getAttendancePhotoRetentionSummary,
+} from './attendanceRetention.js';
 
 const BOOTSTRAPPED_ADMIN_EMAIL = 'enquiry.revivo@gmail.com';
 const FALLBACK_FIREBASE_PROJECT_ID = 'gen-lang-client-0264117228';
@@ -918,6 +923,92 @@ export function createApiApp() {
       res.status(500).json({ error: 'Failed to run attendance reminder cycle' });
     }
   });
+
+  // =========================================================================
+  // ATTENDANCE PHOTO 30-DAY RETENTION & AUTOMATIC CLEANUP APIs (SUPER ADMIN)
+  // =========================================================================
+  app.get(
+    '/api/attendance-photos/retention-status',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (!(await isVerifiedSuperAdmin(req.authUser, req.bearerToken))) {
+        return res.status(403).json({ error: 'Forbidden: Super Admin access required.' });
+      }
+      if (!req.bearerToken) {
+        return res.status(401).json({ error: 'Unauthorized: Missing bearer token.' });
+      }
+      try {
+        const { projectId, databaseId } = resolveFirebaseConfig();
+        const store = createFirestoreRestRetentionStore({
+          projectId,
+          databaseId,
+          bearerToken: req.bearerToken,
+        });
+        const summary = await getAttendancePhotoRetentionSummary({
+          store,
+          nowMs: Date.now(),
+        });
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.json({
+          ok: true,
+          schedulerActive: true,
+          ...summary,
+        });
+      } catch (err) {
+        console.error('Error fetching attendance photo retention status:', err);
+        res.status(500).json({ error: 'Failed to inspect attendance photo retention status.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/attendance-photos/cleanup',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (!(await isVerifiedSuperAdmin(req.authUser, req.bearerToken))) {
+        return res.status(403).json({ error: 'Forbidden: Only Super Admin can run attendance photo cleanup.' });
+      }
+      if (!req.authUser?.uid || !req.bearerToken) {
+        return res.status(401).json({ error: 'Unauthorized.' });
+      }
+      try {
+        const mode = req.body?.mode === 'scheduled_daily' ? 'scheduled_daily' : 'manual';
+        const { projectId, databaseId } = resolveFirebaseConfig();
+        const store = createFirestoreRestRetentionStore({
+          projectId,
+          databaseId,
+          bearerToken: req.bearerToken,
+        });
+
+        let actorName = req.authUser.name || req.authUser.email || 'Super Admin';
+        const roleDoc = await firestoreGetDoc('roles', req.authUser.uid, req.bearerToken).catch(() => null);
+        if (roleDoc && typeof roleDoc.employeeId === 'string') {
+          const empDoc = await firestoreGetDoc('employees', roleDoc.employeeId, req.bearerToken).catch(() => null);
+          if (empDoc && typeof empDoc.fullName === 'string' && empDoc.fullName.trim()) {
+            actorName = empDoc.fullName.trim();
+          }
+        }
+
+        // Authoritative server clock enforced strictly — client timestamps/retention days ignored
+        const result = await executeAttendancePhotoRetentionCleanup({
+          store,
+          nowMs: Date.now(),
+          mode,
+          actorUid: req.authUser.uid,
+          actorName,
+          actorRole: 'super_admin',
+        });
+
+        res.json({
+          ok: true,
+          ...result,
+        });
+      } catch (err) {
+        console.error('Error running attendance photo retention cleanup:', err);
+        res.status(500).json({ error: 'Failed to execute attendance photo retention cleanup.' });
+      }
+    }
+  );
 
   return { app, getReminderService };
 }

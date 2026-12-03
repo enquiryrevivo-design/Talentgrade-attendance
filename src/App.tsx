@@ -27,6 +27,7 @@ import { AnnouncementsView } from './views/AnnouncementsView';
 import { CelebrationProvider } from './context/CelebrationContext';
 import { HrNotificationProvider } from './context/HrNotificationContext';
 import { CelebrationWishModal } from './components/CelebrationWishModal';
+import { ensureDailyAttendancePhotoCleanup } from './lib/attendanceRetentionService';
 import { AppPage } from './types/hr';
 
 const VALID_PAGES = new Set<AppPage>([
@@ -157,6 +158,12 @@ function AppRouter() {
       navigator.serviceWorker.removeEventListener('message', handleSwMessage);
     };
   }, []);
+
+  useEffect(() => {
+    if (employee?.role === 'super_admin') {
+      void ensureDailyAttendancePhotoCleanup();
+    }
+  }, [employee?.role, employee?.uid]);
 
   if (loading) {
     return <WorkspaceSkeleton />;
