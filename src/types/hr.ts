@@ -172,6 +172,52 @@ export {
   type ResolvedLopSalaryBasis,
 } from '../../shared/payrollLop';
 
+export {
+  DEFAULT_PROMOTION_WORKFLOW_CONFIG,
+  WORKFLOW_STAGE_LABELS,
+  buildRevisedSalaryComponents,
+  canActorApproveStage,
+  computeIncrementMetrics,
+  isIsoDateString,
+  normalizePromotionWorkflowConfig,
+  resolvePostApprovalStatus,
+  resolveWorkflowSteps,
+  shouldActivateRevision,
+  type ApprovalHistoryAction,
+  type ApprovalHistoryEntry,
+  type IncrementMetrics,
+  type PromotionRevisionRequest,
+  type PromotionRevisionStatus,
+  type PromotionRevisionType,
+  type PromotionWorkflowConfig,
+  type RevisedSalaryBreakdown,
+  type SalaryConfigShapeLike,
+  type SalaryHistoryRecord,
+  type StageApprovalPermissionResult,
+  type WorkflowStageKey,
+} from '../../shared/promotionRevisionEngine';
+
+export {
+  ALLOWED_ANNOUNCEMENT_EMOJIS,
+  ANNOUNCEMENT_CATEGORIES,
+  ANNOUNCEMENT_EMOJI_OPTIONS,
+  computeAnnouncementEngagement,
+  isAllowedAnnouncementEmoji,
+  isEmployeeTargetedByAnnouncement,
+  resolveEffectiveAnnouncementStatus,
+  resolvePublishedCompanyScopes,
+  sortAnnouncementsForFeed,
+  type AnnouncementCategory,
+  type AnnouncementCompanyScope,
+  type AnnouncementEmoji,
+  type AnnouncementEngagementReport,
+  type AnnouncementReaction,
+  type AnnouncementStatus,
+  type AnnouncementTargetScope,
+  type AnnouncementViewReceipt,
+  type CompanyAnnouncement,
+} from '../../shared/announcementEngine';
+
 import type { CompanyId, CompanyProfileConfig, SupportedCurrency } from '../../shared/companyConfig';
 import type { LeavePolicyConfig, LeaveType } from '../../shared/leaveAccrualEngine';
 import type {
@@ -184,6 +230,7 @@ import type {
   AttendanceReminderSettings,
   EmployeeReminderPreferences,
 } from '../../shared/attendanceReminderEngine';
+import type { PromotionWorkflowConfig } from '../../shared/promotionRevisionEngine';
 
 export type LeaveStatus = 'Pending' | 'Approved' | 'Rejected' | 'Cancelled';
 
@@ -206,6 +253,8 @@ export interface TeamLeaderPermissions {
   canManageAssets?: boolean;
   canManageSurveys?: boolean;
   canManageLifecycle?: boolean;
+  canManagePromotions?: boolean;
+  canPostAnnouncements?: boolean;
 }
 
 export interface CompanySettings {
@@ -231,6 +280,7 @@ export interface CompanySettings {
   leavePolicy?: LeavePolicyConfig;
   celebrationSettings?: CelebrationSettings;
   attendanceReminders?: AttendanceReminderSettings;
+  promotionWorkflowConfig?: PromotionWorkflowConfig;
   currency: string;
   teamLeaderPermissions: TeamLeaderPermissions;
   updatedAt?: unknown;
@@ -364,7 +414,9 @@ export interface MediaAsset {
     | 'expense_receipt'
     | 'asset_photo'
     | 'onboarding_document'
-    | 'lifecycle_attachment';
+    | 'lifecycle_attachment'
+    | 'promotion_document'
+    | 'announcement_attachment';
   fileName: string;
   mimeType: string;
   dataUrl: string;
@@ -411,7 +463,12 @@ export interface AttendanceCorrection {
   createdAt?: unknown;
 }
 
-export type HrNotificationCategory = 'regularization' | 'survey' | 'lifecycle';
+export type HrNotificationCategory =
+  | 'regularization'
+  | 'survey'
+  | 'lifecycle'
+  | 'promotion_revision'
+  | 'announcement';
 
 export type HrNotificationEventType =
   | 'submitted_confirmation'
@@ -428,7 +485,14 @@ export type HrNotificationEventType =
   | 'asset_return_reminder'
   | 'clearance_pending'
   | 'survey_launched'
-  | 'survey_deadline';
+  | 'survey_deadline'
+  | 'promotion_requested'
+  | 'promotion_approved'
+  | 'promotion_modification_requested'
+  | 'promotion_rejected'
+  | 'salary_revision_activated'
+  | 'announcement_published'
+  | 'announcement_important';
 
 export interface HrNotification {
   id: string;
@@ -755,6 +819,8 @@ export type AppPage =
   | 'surveys'
   | 'employees'
   | 'payroll'
+  | 'promotions'
+  | 'announcements'
   | 'celebrations'
   | 'reports'
   | 'settings';

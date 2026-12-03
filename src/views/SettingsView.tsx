@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Trash2, Upload, Shield, Sparkles, RefreshCw } from 'lucide-react';
+import { Plus, Trash2, Upload, Shield, Sparkles, RefreshCw, ArrowUp, ArrowDown, Award } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCelebrations } from '../context/CelebrationContext';
 import { useToast } from '../components/Toast';
@@ -12,9 +12,13 @@ import {
   CompanyProfileConfig,
   CompanySettings,
   DEFAULT_COMPANIES,
+  DEFAULT_PROMOTION_WORKFLOW_CONFIG,
   Department,
   HolidayItem,
   normalizeCompaniesMap,
+  normalizePromotionWorkflowConfig,
+  WORKFLOW_STAGE_LABELS,
+  WorkflowStageKey,
 } from '../types/hr';
 import { CompanyBadge } from '../components/CompanyBadge';
 import { DEFAULT_LEAVE_POLICY, normalizeLeavePolicyConfig } from '../../shared/leaveAccrualEngine';
@@ -134,6 +138,7 @@ export function SettingsView() {
         leavePolicy: normalizeLeavePolicyConfig(settings.leavePolicy),
         celebrationSettings: normalizeCelebrationSettings(settings.celebrationSettings),
         attendanceReminders: normalizeAttendanceReminderSettings(settings.attendanceReminders),
+        promotionWorkflowConfig: normalizePromotionWorkflowConfig(settings.promotionWorkflowConfig),
         currency: settings.currency || 'INR',
         teamLeaderPermissions: {
           ...settings.teamLeaderPermissions,
@@ -141,6 +146,8 @@ export function SettingsView() {
           canManageAssets: Boolean(settings.teamLeaderPermissions?.canManageAssets),
           canManageSurveys: Boolean(settings.teamLeaderPermissions?.canManageSurveys),
           canManageLifecycle: Boolean(settings.teamLeaderPermissions?.canManageLifecycle),
+          canManagePromotions: Boolean(settings.teamLeaderPermissions?.canManagePromotions),
+          canPostAnnouncements: Boolean(settings.teamLeaderPermissions?.canPostAnnouncements),
         },
       });
 
@@ -1167,6 +1174,16 @@ export function SettingsView() {
                 title: 'Manage Onboarding & Offboarding Workflows',
                 desc: 'Allows initiating onboarding/exit cases, verifying documents, and managing clearance within their assigned company.',
               },
+              {
+                key: 'canManagePromotions',
+                title: 'Manage Promotions & Salary Revisions',
+                desc: 'Allows initiating and reviewing team/HR promotion and salary increment requests within their assigned company.',
+              },
+              {
+                key: 'canPostAnnouncements',
+                title: 'Post & Manage Company Announcements',
+                desc: 'Allows publishing, scheduling, pinning, and viewing engagement analytics for company announcements.',
+              },
             ] as const
           ).map((item) => (
             <label
@@ -1193,6 +1210,190 @@ export function SettingsView() {
               />
             </label>
           ))}
+
+          {(() => {
+            const wf = normalizePromotionWorkflowConfig(form.promotionWorkflowConfig);
+            const allStages: WorkflowStageKey[] = ['team_leader', 'hr_admin', 'super_admin'];
+            const updateWf = (patch: Partial<typeof wf>) =>
+              setForm({
+                ...form,
+                promotionWorkflowConfig: normalizePromotionWorkflowConfig({ ...wf, ...patch }),
+              });
+
+            const toggleStage = (stage: WorkflowStageKey) => {
+              const exists = wf.steps.includes(stage);
+              if (exists && wf.steps.length === 1) {
+                showToast('At least one approval stage must remain active.', 'error');
+                return;
+              }
+              const nextSteps = exists
+                ? wf.steps.filter((s) => s !== stage)
+                : [...wf.steps, stage];
+              updateWf({ steps: nextSteps });
+            };
+
+            const moveStage = (stage: WorkflowStageKey, dir: -1 | 1) => {
+              const idx = wf.steps.indexOf(stage);
+              if (idx < 0) return;
+              const target = idx + dir;
+              if (target < 0 || target >= wf.steps.length) return;
+              const nextSteps = [...wf.steps];
+              const [moved] = nextSteps.splice(idx, 1);
+              nextSteps.splice(target, 0, moved);
+              updateWf({ steps: nextSteps });
+            };
+
+            return (
+              <div className="pt-4 mt-2 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 text-sm font-semibold">
+                    <Award className="w-4 h-4 text-[#B5121B]" />
+                    Promotion &amp; Salary Revision Approval Workflow
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        promotionWorkflowConfig: { ...DEFAULT_PROMOTION_WORKFLOW_CONFIG },
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                  >
+                    Reset Workflow Defaults
+                  </button>
+                </div>
+                <p className="text-zinc-500 dark:text-zinc-400">
+                  Configure the multi-stage approval chain for promotions and salary increments. Active order:{' '}
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                    {wf.steps.map((s) => WORKFLOW_STAGE_LABELS[s]).join(' -> ')}
+                  </span>
+                </p>
+
+                <div className="space-y-2">
+                  {wf.steps.map((stage, idx) => (
+                    <div
+                      key={stage}
+                      className="flex items-center justify-between gap-3 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-6 h-6 rounded-lg bg-[#B5121B] text-white font-mono text-[11px] font-bold flex items-center justify-center">
+                          {idx + 1}
+                        </span>
+                        <div>
+                          <div className="font-semibold text-zinc-950 dark:text-zinc-100">
+                            {WORKFLOW_STAGE_LABELS[stage]}
+                          </div>
+                          <div className="text-[11px] text-zinc-500 font-mono">{stage}</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveStage(stage, -1)}
+                          aria-label={`Move ${WORKFLOW_STAGE_LABELS[stage]} up`}
+                          className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 disabled:opacity-40 hover:bg-white dark:hover:bg-zinc-800"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === wf.steps.length - 1}
+                          onClick={() => moveStage(stage, 1)}
+                          aria-label={`Move ${WORKFLOW_STAGE_LABELS[stage]} down`}
+                          className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 disabled:opacity-40 hover:bg-white dark:hover:bg-zinc-800"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleStage(stage)}
+                          className="px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium hover:bg-red-50 hover:text-[#B5121B] dark:hover:bg-red-950/30"
+                        >
+                          Disable
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+
+                  {allStages
+                    .filter((s) => !wf.steps.includes(s))
+                    .map((stage) => (
+                      <div
+                        key={stage}
+                        className="flex items-center justify-between gap-3 p-3 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 opacity-75"
+                      >
+                        <div>
+                          <div className="font-medium text-zinc-700 dark:text-zinc-300">
+                            {WORKFLOW_STAGE_LABELS[stage]}
+                          </div>
+                          <div className="text-[11px] text-zinc-500">Stage disabled</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleStage(stage)}
+                          className="px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                        >
+                          Enable Stage
+                        </button>
+                      </div>
+                    ))}
+                </div>
+
+                <label className="flex items-start justify-between gap-4 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 cursor-pointer">
+                  <div>
+                    <div className="font-semibold text-zinc-950 dark:text-zinc-100">
+                      Require Super Admin Approval for Promotions
+                    </div>
+                    <div className="text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Final role/department promotion changes require Super Admin sign-off.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={wf.requireSuperAdminForPromotion}
+                    onChange={(e) => updateWf({ requireSuperAdminForPromotion: e.target.checked })}
+                    className="w-4 h-4 mt-1 accent-[#B5121B]"
+                  />
+                </label>
+
+                <label className="flex items-start justify-between gap-4 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 cursor-pointer">
+                  <div>
+                    <div className="font-semibold text-zinc-950 dark:text-zinc-100">
+                      Require Super Admin Approval for Salary Increments
+                    </div>
+                    <div className="text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Compensation-only revisions require Super Admin sign-off before activation.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={wf.requireSuperAdminForIncrement}
+                    onChange={(e) => updateWf({ requireSuperAdminForIncrement: e.target.checked })}
+                    className="w-4 h-4 mt-1 accent-[#B5121B]"
+                  />
+                </label>
+
+                <label className="flex items-start justify-between gap-4 p-3 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/20 cursor-pointer">
+                  <div>
+                    <div className="font-semibold text-zinc-950 dark:text-zinc-100">
+                      Allow Super Admin Self-Approval (Disabled by Default)
+                    </div>
+                    <div className="text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      By default, users cannot approve requests they initiated or requests targeting themselves. Enable only if sole-admin sign-off is required.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={wf.allowSelfApproval}
+                    onChange={(e) => updateWf({ allowSelfApproval: e.target.checked })}
+                    className="w-4 h-4 mt-1 accent-[#B5121B]"
+                  />
+                </label>
+              </div>
+            );
+          })()}
 
           <button
             type="submit"

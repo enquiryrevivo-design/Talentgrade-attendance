@@ -88,7 +88,8 @@ service cloud.firestore {
           'taxId', 'logoAssetId', 'companies', 'locations', 'supportedCurrencies',
           'officeStartTime', 'officeEndTime', 'gracePeriodMinutes',
           'halfDayMinHours', 'fullDayMinHours', 'workingDays', 'holidays',
-          'defaultSickLeave', 'defaultCasualLeave', 'leavePolicy', 'celebrationSettings', 'attendanceReminders', 'currency', 'teamLeaderPermissions',
+          'defaultSickLeave', 'defaultCasualLeave', 'leavePolicy', 'celebrationSettings', 'attendanceReminders',
+          'promotionWorkflowConfig', 'currency', 'teamLeaderPermissions',
           'updatedAt', 'updatedBy'
         ]) &&
         isStringSize(data.companyName, 1, 120) &&
@@ -113,6 +114,7 @@ service cloud.firestore {
         (!( 'leavePolicy' in data ) || data.leavePolicy is map) &&
         (!( 'celebrationSettings' in data ) || data.celebrationSettings is map) &&
         (!( 'attendanceReminders' in data ) || data.attendanceReminders is map) &&
+        (!( 'promotionWorkflowConfig' in data ) || data.promotionWorkflowConfig is map) &&
         isStringSize(data.currency, 1, 10) &&
         data.teamLeaderPermissions is map &&
         data.updatedAt == request.time &&
@@ -287,7 +289,7 @@ service cloud.firestore {
         data.keys().hasOnly(['ownerUid', 'companyId', 'assetType', 'fileName', 'mimeType', 'dataUrl', 'createdAt']) &&
         isStringSize(data.ownerUid, 1, 128) &&
         (!( 'companyId' in data ) || data.companyId in ['talentgrade', 'mygrade']) &&
-        data.assetType in ['company_logo', 'profile_photo', 'attachment', 'expense_receipt', 'asset_photo', 'onboarding_document', 'lifecycle_attachment'] &&
+        data.assetType in ['company_logo', 'profile_photo', 'attachment', 'expense_receipt', 'asset_photo', 'onboarding_document', 'lifecycle_attachment', 'promotion_document', 'announcement_attachment'] &&
         isStringSize(data.fileName, 1, 160) &&
         isStringSize(data.mimeType, 3, 80) &&
         isStringSize(data.dataUrl, 10, 750000) &&
@@ -359,18 +361,21 @@ service cloud.firestore {
           'requestId', 'employeeId', 'employeeCode', 'employeeName', 'department', 'attendanceDate',
           'deadlineDate', 'requestType', 'title', 'message', 'note', 'actorUid', 'actorName', 'createdAt'
         ]) &&
-        data.category in ['regularization', 'survey', 'lifecycle'] &&
+        data.category in ['regularization', 'survey', 'lifecycle', 'promotion_revision', 'announcement'] &&
         data.eventType in [
           'submitted_confirmation', 'submitted_admin', 'approved', 'rejected',
           'survey_launched', 'survey_deadline',
           'onboarding_task_assigned', 'offboarding_task_assigned', 'task_deadline_alert',
           'task_overdue', 'document_requested', 'document_rejected', 'onboarding_completed',
-          'asset_return_reminder', 'clearance_pending'
+          'asset_return_reminder', 'clearance_pending',
+          'promotion_requested', 'promotion_approved', 'promotion_modification_requested',
+          'promotion_rejected', 'salary_revision_activated',
+          'announcement_published', 'announcement_important'
         ] &&
         data.audienceType in ['user', 'reviewers', 'company_all', 'all_active'] &&
         isOptionalStringSize(data, 'targetUid', 128) &&
         (!( 'targetCompanyId' in data ) || data.targetCompanyId in ['talentgrade', 'mygrade']) &&
-        (!( 'targetPage' in data ) || data.targetPage in ['corrections', 'surveys', 'lifecycle']) &&
+        (!( 'targetPage' in data ) || data.targetPage in ['corrections', 'surveys', 'lifecycle', 'promotions', 'announcements', 'payroll']) &&
         isStringSize(data.requestId, 1, 128) &&
         isStringSize(data.employeeId, 1, 128) &&
         isOptionalStringSize(data, 'employeeCode', 40) &&
@@ -1102,6 +1107,203 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidPromotionRevisionRequest(data) {
+      return data.keys().hasAll([
+          'requestType', 'employeeId', 'employeeUid', 'employeeCode', 'employeeName',
+          'companyId', 'currentDepartment', 'currentDesignation', 'currency',
+          'currentSalary', 'proposedSalary', 'incrementAmount', 'incrementPercentage',
+          'reason', 'effectiveDate', 'requestedByUid', 'requestedByName', 'requestedByRole',
+          'requestDate', 'workflowSteps', 'currentStageIndex', 'status', 'approvalHistory',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requestType', 'employeeId', 'employeeUid', 'employeeCode', 'employeeName',
+          'companyId', 'currentDepartment', 'proposedDepartment', 'currentDesignation',
+          'proposedDesignation', 'currentManagerUid', 'currentManagerName', 'newManagerUid',
+          'newManagerName', 'currency', 'currentSalary', 'proposedSalary', 'incrementAmount',
+          'incrementPercentage', 'reason', 'performanceJustification', 'remarks', 'effectiveDate',
+          'supportingAssetIds', 'supportingFileNames', 'requestedByUid', 'requestedByName',
+          'requestedByRole', 'requestDate', 'workflowSteps', 'currentStageIndex', 'status',
+          'approvalHistory', 'lastComment', 'approvedByUid', 'approvedByName', 'approvedAtIso',
+          'activatedAtIso', 'activatedByUid', 'activatedByName', 'salaryHistoryId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.requestType in ['promotion', 'salary_increment'] &&
+        isStringSize(data.employeeId, 1, 128) &&
+        data.employeeUid is string && data.employeeUid.size() <= 128 &&
+        isStringSize(data.employeeCode, 1, 40) &&
+        isStringSize(data.employeeName, 1, 120) &&
+        data.companyId in ['talentgrade', 'mygrade'] &&
+        isStringSize(data.currentDepartment, 1, 80) &&
+        isOptionalStringSize(data, 'proposedDepartment', 80) &&
+        isStringSize(data.currentDesignation, 1, 80) &&
+        isOptionalStringSize(data, 'proposedDesignation', 80) &&
+        isOptionalStringSize(data, 'currentManagerUid', 128) &&
+        isOptionalStringSize(data, 'currentManagerName', 120) &&
+        isOptionalStringSize(data, 'newManagerUid', 128) &&
+        isOptionalStringSize(data, 'newManagerName', 120) &&
+        data.currency in ['INR', 'AED'] &&
+        (data.companyId != 'mygrade' || data.currency == 'INR') &&
+        data.currentSalary is number && data.currentSalary >= 0 && data.currentSalary <= 100000000 &&
+        data.proposedSalary is number && data.proposedSalary >= 0 && data.proposedSalary <= 100000000 &&
+        data.incrementAmount is number && data.incrementAmount >= -100000000 && data.incrementAmount <= 100000000 &&
+        data.incrementPercentage is number && data.incrementPercentage >= -100 && data.incrementPercentage <= 100000 &&
+        isStringSize(data.reason, 3, 600) &&
+        isOptionalStringSize(data, 'performanceJustification', 1000) &&
+        isOptionalStringSize(data, 'remarks', 600) &&
+        data.effectiveDate is string && data.effectiveDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        (!( 'supportingAssetIds' in data ) || (data.supportingAssetIds is list && data.supportingAssetIds.size() <= 10)) &&
+        (!( 'supportingFileNames' in data ) || (data.supportingFileNames is list && data.supportingFileNames.size() <= 10)) &&
+        isStringSize(data.requestedByUid, 1, 128) &&
+        isStringSize(data.requestedByName, 1, 120) &&
+        isStringSize(data.requestedByRole, 1, 40) &&
+        data.requestDate is string && data.requestDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.workflowSteps is list && data.workflowSteps.size() >= 1 && data.workflowSteps.size() <= 5 &&
+        data.currentStageIndex is number && data.currentStageIndex >= 0 && data.currentStageIndex <= 5 &&
+        data.status in ['Draft', 'Pending', 'ModificationRequested', 'Approved', 'Scheduled', 'Activated', 'Rejected', 'Cancelled'] &&
+        data.approvalHistory is list && data.approvalHistory.size() <= 50 &&
+        isOptionalStringSize(data, 'lastComment', 600) &&
+        isOptionalStringSize(data, 'approvedByUid', 128) &&
+        isOptionalStringSize(data, 'approvedByName', 120) &&
+        isOptionalStringSize(data, 'approvedAtIso', 40) &&
+        isOptionalStringSize(data, 'activatedAtIso', 40) &&
+        isOptionalStringSize(data, 'activatedByUid', 128) &&
+        isOptionalStringSize(data, 'activatedByName', 120) &&
+        isOptionalStringSize(data, 'salaryHistoryId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSalaryHistoryRecord(data) {
+      return data.keys().hasAll([
+          'requestId', 'requestType', 'employeeId', 'employeeUid', 'employeeCode', 'employeeName',
+          'companyId', 'currency', 'previousSalary', 'revisedSalary', 'incrementAmount',
+          'incrementPercentage', 'previousDepartment', 'newDepartment', 'previousDesignation',
+          'newDesignation', 'effectiveDate', 'activatedAtIso', 'reason', 'approvedByUid',
+          'approvedByName', 'requestedByUid', 'requestedByName', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requestId', 'requestType', 'employeeId', 'employeeUid', 'employeeCode', 'employeeName',
+          'companyId', 'currency', 'previousSalary', 'revisedSalary', 'incrementAmount',
+          'incrementPercentage', 'previousDepartment', 'newDepartment', 'previousDesignation',
+          'newDesignation', 'previousManagerUid', 'newManagerUid', 'effectiveDate', 'activatedAtIso',
+          'reason', 'remarks', 'approvedByUid', 'approvedByName', 'requestedByUid', 'requestedByName',
+          'createdAt'
+        ]) &&
+        isStringSize(data.requestId, 1, 128) &&
+        data.requestType in ['promotion', 'salary_increment'] &&
+        isStringSize(data.employeeId, 1, 128) &&
+        data.employeeUid is string && data.employeeUid.size() <= 128 &&
+        isStringSize(data.employeeCode, 1, 40) &&
+        isStringSize(data.employeeName, 1, 120) &&
+        data.companyId in ['talentgrade', 'mygrade'] &&
+        data.currency in ['INR', 'AED'] &&
+        (data.companyId != 'mygrade' || data.currency == 'INR') &&
+        data.previousSalary is number && data.previousSalary >= 0 && data.previousSalary <= 100000000 &&
+        data.revisedSalary is number && data.revisedSalary >= 0 && data.revisedSalary <= 100000000 &&
+        data.incrementAmount is number && data.incrementAmount >= -100000000 && data.incrementAmount <= 100000000 &&
+        data.incrementPercentage is number && data.incrementPercentage >= -100 && data.incrementPercentage <= 100000 &&
+        isStringSize(data.previousDepartment, 1, 80) &&
+        isStringSize(data.newDepartment, 1, 80) &&
+        isStringSize(data.previousDesignation, 1, 80) &&
+        isStringSize(data.newDesignation, 1, 80) &&
+        isOptionalStringSize(data, 'previousManagerUid', 128) &&
+        isOptionalStringSize(data, 'newManagerUid', 128) &&
+        data.effectiveDate is string && data.effectiveDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        isStringSize(data.activatedAtIso, 10, 40) &&
+        isStringSize(data.reason, 1, 600) &&
+        isOptionalStringSize(data, 'remarks', 600) &&
+        isStringSize(data.approvedByUid, 1, 128) &&
+        isStringSize(data.approvedByName, 1, 120) &&
+        isStringSize(data.requestedByUid, 1, 128) &&
+        isStringSize(data.requestedByName, 1, 120) &&
+        data.createdAt == request.time;
+    }
+
+    function isValidCompanyAnnouncement(data) {
+      return data.keys().hasAll([
+          'title', 'message', 'category', 'companyScope', 'publishedCompanyScopes',
+          'targetScope', 'publishAtIso', 'isPinned', 'status', 'authorUid',
+          'authorEmployeeId', 'authorName', 'authorRole', 'authorDesignation',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'message', 'category', 'companyScope', 'publishedCompanyScopes',
+          'targetScope', 'targetDepartments', 'targetTeamManagerUids', 'targetEmployeeIds',
+          'imageAssetId', 'imageFileName', 'attachmentAssetId', 'attachmentFileName',
+          'attachmentMimeType', 'publishAtIso', 'expiryDate', 'isPinned', 'status',
+          'authorUid', 'authorEmployeeId', 'authorName', 'authorRole', 'authorDesignation',
+          'authorPhotoAssetId', 'eligibleCount', 'publishedAtIso', 'archivedAtIso',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isStringSize(data.title, 2, 180) &&
+        isStringSize(data.message, 2, 4000) &&
+        data.category in [
+          'General', 'HR Updates', 'Payroll Updates', 'Attendance', 'Holidays',
+          'Company Events', 'Important Notice', 'Policy Updates', 'Other'
+        ] &&
+        data.companyScope in ['talentgrade', 'mygrade', 'all'] &&
+        data.publishedCompanyScopes is list && data.publishedCompanyScopes.size() >= 1 && data.publishedCompanyScopes.size() <= 2 &&
+        data.targetScope in ['all_company', 'company', 'departments', 'teams', 'employees'] &&
+        (!( 'targetDepartments' in data ) || (data.targetDepartments is list && data.targetDepartments.size() <= 40)) &&
+        (!( 'targetTeamManagerUids' in data ) || (data.targetTeamManagerUids is list && data.targetTeamManagerUids.size() <= 40)) &&
+        (!( 'targetEmployeeIds' in data ) || (data.targetEmployeeIds is list && data.targetEmployeeIds.size() <= 300)) &&
+        isOptionalStringSize(data, 'imageAssetId', 128) &&
+        isOptionalStringSize(data, 'imageFileName', 160) &&
+        isOptionalStringSize(data, 'attachmentAssetId', 128) &&
+        isOptionalStringSize(data, 'attachmentFileName', 160) &&
+        isOptionalStringSize(data, 'attachmentMimeType', 80) &&
+        isStringSize(data.publishAtIso, 10, 40) &&
+        (!( 'expiryDate' in data ) || data.expiryDate == '' || (data.expiryDate is string && data.expiryDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
+        data.isPinned is bool &&
+        data.status in ['Draft', 'Scheduled', 'Active', 'Expired', 'Archived'] &&
+        isStringSize(data.authorUid, 1, 128) &&
+        isStringSize(data.authorEmployeeId, 1, 128) &&
+        isStringSize(data.authorName, 1, 120) &&
+        isStringSize(data.authorRole, 1, 40) &&
+        isStringSize(data.authorDesignation, 1, 80) &&
+        isOptionalStringSize(data, 'authorPhotoAssetId', 128) &&
+        (!( 'eligibleCount' in data ) || (data.eligibleCount is number && data.eligibleCount >= 0 && data.eligibleCount <= 100000)) &&
+        isOptionalStringSize(data, 'publishedAtIso', 40) &&
+        isOptionalStringSize(data, 'archivedAtIso', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAnnouncementReaction(data) {
+      return data.keys().hasAll([
+          'announcementId', 'companyId', 'employeeId', 'employeeUid', 'emoji', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'announcementId', 'companyId', 'employeeId', 'employeeUid', 'emoji', 'updatedAt'
+        ]) &&
+        isStringSize(data.announcementId, 1, 128) &&
+        data.companyId in ['talentgrade', 'mygrade'] &&
+        isStringSize(data.employeeId, 1, 128) &&
+        isStringSize(data.employeeUid, 1, 128) &&
+        data.emoji in ['👍', '❤️', '😂', '🎉', '👏', '😮', '🙏'] &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAnnouncementView(data) {
+      return data.keys().hasAll([
+          'announcementId', 'companyId', 'employeeId', 'employeeUid',
+          'employeeName', 'department', 'viewedAtIso', 'viewedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'announcementId', 'companyId', 'employeeId', 'employeeUid',
+          'employeeName', 'department', 'viewedAtIso', 'viewedAt'
+        ]) &&
+        isStringSize(data.announcementId, 1, 128) &&
+        data.companyId in ['talentgrade', 'mygrade'] &&
+        isStringSize(data.employeeId, 1, 128) &&
+        isStringSize(data.employeeUid, 1, 128) &&
+        isStringSize(data.employeeName, 1, 120) &&
+        isStringSize(data.department, 1, 80) &&
+        isStringSize(data.viewedAtIso, 10, 40) &&
+        data.viewedAt == request.time;
+    }
+
     // --- Collection Rules ---
 
     match /test/{docId} {
@@ -1158,7 +1360,9 @@ service cloud.firestore {
             existing().get('managerUid', '') == request.auth.uid ||
             hasLeaderPermission('canViewAllEmployees') ||
             hasLeaderPermission('canManageSurveys') ||
-            hasLeaderPermission('canManageLifecycle')
+            hasLeaderPermission('canManageLifecycle') ||
+            hasLeaderPermission('canManagePromotions') ||
+            hasLeaderPermission('canPostAnnouncements')
           ))
         ))
       );
@@ -1170,7 +1374,9 @@ service cloud.firestore {
         isSuperAdmin() ||
         hasLeaderPermission('canViewAllEmployees') ||
         hasLeaderPermission('canManageSurveys') ||
-        hasLeaderPermission('canManageLifecycle')
+        hasLeaderPermission('canManageLifecycle') ||
+        hasLeaderPermission('canManagePromotions') ||
+        hasLeaderPermission('canPostAnnouncements')
       );
       allow create: if isValidId(employeeId) && isValidEmployee(incoming()) && incoming().createdAt == request.time && (
         isSuperAdmin() ||
@@ -1181,6 +1387,9 @@ service cloud.firestore {
           isSuperAdmin() ||
           (hasLeaderPermission('canApproveLeaves') &&
             incoming().diff(existing()).affectedKeys().hasOnly(['sickLeaveBalance', 'casualLeaveBalance', 'carryForwardBalance', 'updatedAt'])) ||
+          (hasLeaderPermission('canManagePromotions') &&
+            existing().get('companyId', 'talentgrade') == getCallerCompanyId() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['department', 'designation', 'managerUid', 'updatedAt'])) ||
           (hasVerifiedEmail() && existing().email == request.auth.token.email && (existing().get('uid', '') == '' || existing().get('uid', '') == request.auth.uid) &&
             incoming().uid == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'mustChangePassword', 'failedLoginAttempts', 'lockedUntil', 'updatedAt'])) ||
@@ -1206,9 +1415,18 @@ service cloud.firestore {
     }
 
     match /employeeSalaries/{employeeId} {
-      allow get: if isValidId(employeeId) && (isSuperAdmin() || hasLeaderPermission('canViewSalary'));
-      allow list: if isSuperAdmin() || hasLeaderPermission('canViewSalary');
-      allow create, update: if isValidId(employeeId) && isSuperAdmin() && isValidEmployeeSalary(incoming());
+      allow get: if isValidId(employeeId) && (
+        isSuperAdmin() ||
+        hasLeaderPermission('canViewSalary') ||
+        hasLeaderPermission('canManagePromotions')
+      );
+      allow list: if isSuperAdmin() || hasLeaderPermission('canViewSalary') || hasLeaderPermission('canManagePromotions');
+      allow create, update: if isValidId(employeeId) && isValidEmployeeSalary(incoming()) && (
+        isSuperAdmin() ||
+        (hasLeaderPermission('canManagePromotions') &&
+          exists(/databases/$(database)/documents/employees/$(employeeId)) &&
+          get(/databases/$(database)/documents/employees/$(employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId())
+      );
       allow delete: if isValidId(employeeId) && isSuperAdmin();
     }
 
@@ -1285,12 +1503,16 @@ service cloud.firestore {
           existing().assetType == 'company_logo' ||
           existing().assetType == 'profile_photo' ||
           (existing().assetType == 'asset_photo' && isActiveEmployee()) ||
+          (existing().assetType == 'announcement_attachment' && isActiveEmployee()) ||
           existing().ownerUid == request.auth.uid ||
           isSuperAdmin() ||
           (existing().assetType in ['onboarding_document', 'lifecycle_attachment'] &&
             hasLeaderPermission('canManageLifecycle') &&
             existing().get('companyId', 'talentgrade') == getCallerCompanyId()) ||
-          (!(existing().assetType in ['onboarding_document', 'lifecycle_attachment']) && isTeamLeader())
+          (existing().assetType == 'promotion_document' &&
+            hasLeaderPermission('canManagePromotions') &&
+            existing().get('companyId', 'talentgrade') == getCallerCompanyId()) ||
+          (!(existing().assetType in ['onboarding_document', 'lifecycle_attachment', 'promotion_document']) && isTeamLeader())
         ))
       );
       allow list: if hasAuth() && (
@@ -1298,10 +1520,14 @@ service cloud.firestore {
         isSuperAdmin() ||
         resource.data.ownerUid == request.auth.uid ||
         resource.data.assetType == 'company_logo' ||
+        resource.data.assetType == 'announcement_attachment' ||
         (resource.data.assetType in ['onboarding_document', 'lifecycle_attachment'] &&
           hasLeaderPermission('canManageLifecycle') &&
           resource.data.companyId == getCallerCompanyId()) ||
-        (!(resource.data.assetType in ['onboarding_document', 'lifecycle_attachment']) && isTeamLeader())
+        (resource.data.assetType == 'promotion_document' &&
+          hasLeaderPermission('canManagePromotions') &&
+          resource.data.companyId == getCallerCompanyId()) ||
+        (!(resource.data.assetType in ['onboarding_document', 'lifecycle_attachment', 'promotion_document']) && isTeamLeader())
       );
       allow create: if isValidId(assetId) && isValidMediaAsset(incoming()) && isActiveEmployee() &&
         (incoming().ownerUid == request.auth.uid || isSuperAdmin());
@@ -1368,7 +1594,7 @@ service cloud.firestore {
           existing().audienceType == 'all_active' ||
           (existing().audienceType == 'company_all' && existing().get('targetCompanyId', '') == getCallerCompanyId()) ||
           existing().targetUid == request.auth.uid ||
-          (existing().audienceType == 'reviewers' && hasLeaderPermission('canApproveCorrections'))
+          (existing().audienceType == 'reviewers' && (hasLeaderPermission('canApproveCorrections') || hasLeaderPermission('canManagePromotions')))
         ))
       );
       allow list: if isBootstrappedAdmin() || isSuperAdmin() || (
@@ -1376,7 +1602,7 @@ service cloud.firestore {
           resource.data.audienceType == 'all_active' ||
           (resource.data.audienceType == 'company_all' && resource.data.targetCompanyId == getCallerCompanyId()) ||
           resource.data.targetUid == request.auth.uid ||
-          (resource.data.audienceType == 'reviewers' && hasLeaderPermission('canApproveCorrections'))
+          (resource.data.audienceType == 'reviewers' && (hasLeaderPermission('canApproveCorrections') || hasLeaderPermission('canManagePromotions')))
         )
       );
       allow create: if isValidId(notifId) &&
@@ -1387,13 +1613,15 @@ service cloud.firestore {
             isSuperAdmin() ||
             hasLeaderPermission('canApproveCorrections') ||
             hasLeaderPermission('canManageLifecycle') ||
-            hasLeaderPermission('canManageSurveys')
+            hasLeaderPermission('canManageSurveys') ||
+            hasLeaderPermission('canManagePromotions') ||
+            hasLeaderPermission('canPostAnnouncements')
           )) ||
-          (incoming().audienceType == 'reviewers' && incoming().eventType == 'submitted_admin') ||
+          (incoming().audienceType == 'reviewers' && incoming().eventType in ['submitted_admin', 'promotion_requested']) ||
           (incoming().audienceType == 'company_all' && (
             isSuperAdmin() ||
             (incoming().get('targetCompanyId', '') == getCallerCompanyId() &&
-              (hasLeaderPermission('canManageSurveys') || hasLeaderPermission('canManageLifecycle')))
+              (hasLeaderPermission('canManageSurveys') || hasLeaderPermission('canManageLifecycle') || hasLeaderPermission('canPostAnnouncements')))
           )) ||
           (incoming().audienceType == 'all_active' && isSuperAdmin())
         );
@@ -1492,6 +1720,10 @@ service cloud.firestore {
       allow list: if isActiveEmployee();
       allow create, update: if isValidId(employeeId) && isValidCelebrationProfile(incoming()) && (
         isSuperAdmin() ||
+        (hasLeaderPermission('canManagePromotions') &&
+          exists(/databases/$(database)/documents/employees/$(employeeId)) &&
+          get(/databases/$(database)/documents/employees/$(employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['department', 'designation', 'updatedAt'])) ||
         (isActiveEmployee() &&
           incoming().employeeId == employeeId &&
           incoming().employeeUid == request.auth.uid &&
@@ -2040,6 +2272,164 @@ service cloud.firestore {
             ]))
         );
       allow delete: if isValidId(documentId) && isSuperAdmin();
+    }
+
+    match /promotionRevisionRequests/{requestId} {
+      allow get: if hasAuth() && isValidId(requestId) && (
+        isSuperAdmin() ||
+        (isTeamLeader() && resource == null) ||
+        (resource != null && (
+          existing().requestedByUid == request.auth.uid ||
+          (hasLeaderPermission('canManagePromotions') && existing().companyId == getCallerCompanyId()) ||
+          (isTeamLeader() && existing().companyId == getCallerCompanyId() && existing().get('currentManagerUid', '') == request.auth.uid)
+        ))
+      );
+      allow list: if hasAuth() && (
+        isBootstrappedAdmin() ||
+        isSuperAdmin() ||
+        resource.data.requestedByUid == request.auth.uid ||
+        (hasLeaderPermission('canManagePromotions') && resource.data.companyId == getCallerCompanyId()) ||
+        (isTeamLeader() && resource.data.companyId == getCallerCompanyId() && resource.data.currentManagerUid == request.auth.uid)
+      );
+      allow create: if isValidId(requestId) &&
+        isValidPromotionRevisionRequest(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().requestedByUid == request.auth.uid &&
+        incoming().status in ['Draft', 'Pending'] && (
+          isSuperAdmin() ||
+          (isTeamLeader() && incoming().companyId == getCallerCompanyId())
+        );
+      allow update: if isValidId(requestId) &&
+        isValidPromotionRevisionRequest(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().companyId == existing().companyId && (
+          isSuperAdmin() ||
+          (hasLeaderPermission('canManagePromotions') &&
+            existing().companyId == getCallerCompanyId() &&
+            (!(incoming().status in ['Approved', 'Scheduled', 'Activated']) || existing().requestedByUid != request.auth.uid)) ||
+          (isTeamLeader() &&
+            existing().companyId == getCallerCompanyId() &&
+            existing().requestedByUid == request.auth.uid &&
+            existing().status in ['Draft', 'Pending', 'ModificationRequested'] &&
+            incoming().status in ['Draft', 'Pending', 'Cancelled']) ||
+          (isTeamLeader() &&
+            existing().companyId == getCallerCompanyId() &&
+            existing().get('currentManagerUid', '') == request.auth.uid &&
+            existing().requestedByUid != request.auth.uid &&
+            existing().status == 'Pending' &&
+            incoming().status in ['Pending', 'ModificationRequested', 'Rejected'])
+        );
+      allow delete: if isValidId(requestId) && (
+        isSuperAdmin() ||
+        (resource != null && existing().requestedByUid == request.auth.uid && existing().status == 'Draft')
+      );
+    }
+
+    match /salaryHistory/{historyId} {
+      allow get: if hasAuth() && isValidId(historyId) && (
+        isSuperAdmin() ||
+        (isActiveEmployee() && resource == null) ||
+        (resource != null && (
+          existing().employeeUid == request.auth.uid ||
+          (hasLeaderPermission('canViewSalary') && existing().companyId == getCallerCompanyId()) ||
+          (hasLeaderPermission('canManagePromotions') && existing().companyId == getCallerCompanyId())
+        ))
+      );
+      allow list: if hasAuth() && (
+        isBootstrappedAdmin() ||
+        isSuperAdmin() ||
+        resource.data.employeeUid == request.auth.uid ||
+        (hasLeaderPermission('canViewSalary') && resource.data.companyId == getCallerCompanyId()) ||
+        (hasLeaderPermission('canManagePromotions') && resource.data.companyId == getCallerCompanyId())
+      );
+      allow create: if isValidId(historyId) &&
+        isValidSalaryHistoryRecord(incoming()) &&
+        historyId == ('sh_' + incoming().requestId) && (
+          isSuperAdmin() ||
+          (hasLeaderPermission('canManagePromotions') && incoming().companyId == getCallerCompanyId())
+        );
+      allow update, delete: if false;
+    }
+
+    match /companyAnnouncements/{announcementId} {
+      allow get: if hasAuth() && isValidId(announcementId) && (
+        isSuperAdmin() ||
+        (isActiveEmployee() && resource == null) ||
+        (resource != null && (
+          (hasLeaderPermission('canPostAnnouncements') && (existing().companyScope == getCallerCompanyId() || existing().authorUid == request.auth.uid)) ||
+          (isActiveEmployee() && existing().status in ['Active', 'Scheduled'] && getCallerCompanyId() in existing().publishedCompanyScopes)
+        ))
+      );
+      allow list: if hasAuth() && (
+        isBootstrappedAdmin() ||
+        isSuperAdmin() ||
+        (hasLeaderPermission('canPostAnnouncements') && (resource.data.companyScope == getCallerCompanyId() || resource.data.authorUid == request.auth.uid)) ||
+        (isActiveEmployee() && getCallerCompanyId() in resource.data.publishedCompanyScopes)
+      );
+      allow create: if isValidId(announcementId) &&
+        isValidCompanyAnnouncement(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().authorUid == request.auth.uid && (
+          isSuperAdmin() ||
+          (hasLeaderPermission('canPostAnnouncements') &&
+            incoming().companyScope == getCallerCompanyId() &&
+            incoming().publishedCompanyScopes.size() == 1 &&
+            getCallerCompanyId() in incoming().publishedCompanyScopes)
+        );
+      allow update: if isValidId(announcementId) &&
+        isValidCompanyAnnouncement(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().authorUid == existing().authorUid && (
+          isSuperAdmin() ||
+          (hasLeaderPermission('canPostAnnouncements') &&
+            existing().companyScope == getCallerCompanyId() &&
+            incoming().companyScope == existing().companyScope &&
+            incoming().publishedCompanyScopes == existing().publishedCompanyScopes)
+        );
+      allow delete: if isValidId(announcementId) && (
+        isSuperAdmin() ||
+        (hasLeaderPermission('canPostAnnouncements') && resource != null && existing().companyScope == getCallerCompanyId())
+      );
+    }
+
+    match /announcementReactions/{reactionId} {
+      allow get: if hasAuth() && isValidId(reactionId) && isActiveEmployee();
+      allow list: if hasAuth() && isActiveEmployee();
+      allow create, update: if isValidId(reactionId) &&
+        isActiveEmployee() &&
+        isValidAnnouncementReaction(incoming()) &&
+        incoming().employeeUid == request.auth.uid &&
+        reactionId == (incoming().announcementId + '_' + request.auth.uid) &&
+        exists(/databases/$(database)/documents/companyAnnouncements/$(incoming().announcementId));
+      allow delete: if isValidId(reactionId) && (
+        isSuperAdmin() ||
+        (isActiveEmployee() && resource != null && existing().employeeUid == request.auth.uid)
+      );
+    }
+
+    match /announcementViews/{viewId} {
+      allow get: if hasAuth() && isValidId(viewId) && (
+        isSuperAdmin() ||
+        (isActiveEmployee() && resource == null) ||
+        (resource != null && (
+          existing().employeeUid == request.auth.uid ||
+          (hasLeaderPermission('canPostAnnouncements') && existing().companyId == getCallerCompanyId())
+        ))
+      );
+      allow list: if hasAuth() && (
+        isBootstrappedAdmin() ||
+        isSuperAdmin() ||
+        resource.data.employeeUid == request.auth.uid ||
+        (hasLeaderPermission('canPostAnnouncements') && resource.data.companyId == getCallerCompanyId())
+      );
+      allow create, update: if isValidId(viewId) &&
+        isActiveEmployee() &&
+        isValidAnnouncementView(incoming()) &&
+        incoming().employeeUid == request.auth.uid &&
+        viewId == (incoming().announcementId + '_' + request.auth.uid) &&
+        exists(/databases/$(database)/documents/companyAnnouncements/$(incoming().announcementId));
+      allow delete: if isValidId(viewId) && isSuperAdmin();
     }
   }
 }

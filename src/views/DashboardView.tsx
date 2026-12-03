@@ -19,6 +19,8 @@ import {
   ExternalLink,
   ClipboardCheck,
   MessageSquareHeart,
+  Megaphone,
+  TrendingUp,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useHrNotifications } from '../context/HrNotificationContext';
@@ -29,11 +31,18 @@ import { WorkingHoursAnalytics } from '../components/WorkingHoursAnalytics';
 import {
   AppPage,
   AttendanceRecord,
+  CompanyAnnouncement,
   Employee,
   formatPayslipPdfFilename,
+  isEmployeeTargetedByAnnouncement,
+  isEmployeeTargetedBySurvey,
   LeaveApplication,
   PayrollRecord,
   REGULARIZATION_TYPE_LABELS,
+  resolveEffectiveAnnouncementStatus,
+  resolveEffectiveSurveyStatus,
+  SalaryHistoryRecord,
+  sortAnnouncementsForFeed,
 } from '../types/hr';
 import {
   fetchAllEmployees,
@@ -53,7 +62,8 @@ import { calculateCasualLeaveEligibilityDate, normalizeLeavePolicyConfig } from 
 import { ReminderOverviewMetrics, syncReminderSnapshotToServer } from '../lib/pushService';
 import { fetchMySurveyParticipations, fetchSurveysForActor } from '../lib/surveyService';
 import { fetchLifecycleTasks } from '../lib/lifecycleService';
-import { isEmployeeTargetedBySurvey, resolveEffectiveSurveyStatus } from '../types/hr';
+import { fetchAnnouncementsForActor } from '../lib/announcementService';
+import { fetchSalaryHistoryForEmployee } from '../lib/promotionService';
 
 interface DashboardViewProps {
   onNavigate: (page: AppPage) => void;
@@ -83,6 +93,8 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
   const [reminderOverview, setReminderOverview] = useState<ReminderOverviewMetrics | null>(null);
   const [pendingSurveysCount, setPendingSurveysCount] = useState(0);
   const [pendingLifecycleTasksCount, setPendingLifecycleTasksCount] = useState(0);
+  const [activeAnnouncements, setActiveAnnouncements] = useState<CompanyAnnouncement[]>([]);
+  const [myLatestRevision, setMyLatestRevision] = useState<SalaryHistoryRecord | null>(null);
 
   const schedule = useMemo(() => {
     if (!employee || !settings) return null;
@@ -129,7 +141,9 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         fetchSurveysForActor(employee, false).catch(() => []),
         fetchMySurveyParticipations(employee.uid).catch(() => []),
         fetchLifecycleTasks(employee, false).catch(() => []),
-      ]).then(([srvList, parts, lftList]) => {
+        fetchAnnouncementsForActor(employee, settings).catch(() => []),
+        fetchSalaryHistoryForEmployee(employee, employee, settings).catch(() => []),
+      ]).then(([srvList, parts, lftList, annList, ownHistory]) => {
         const partSet = new Set(parts.map((p) => p.surveyId));
         const activePending = srvList.filter(
           (s) =>
@@ -143,8 +157,18 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             (t.assignedToUid === employee.uid ||
               (t.assignedToRole === 'employee' && t.employeeUid === employee.uid))
         ).length;
+        const nowIso = new Date().toISOString();
+        const targetedActiveAnnouncements = sortAnnouncementsForFeed(
+          annList.filter(
+            (a) =>
+              resolveEffectiveAnnouncementStatus(a, nowIso, todayStr) === 'Active' &&
+              isEmployeeTargetedByAnnouncement(a, employee)
+          )
+        );
         setPendingSurveysCount(activePending);
         setPendingLifecycleTasksCount(myOpenTasks);
+        setActiveAnnouncements(targetedActiveAnnouncements);
+        setMyLatestRevision(ownHistory[0] || null);
       });
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Could not load dashboard data', 'error');
@@ -687,6 +711,62 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             )}
             <ChevronRight className="w-4 h-4 text-zinc-400 transition-transform group-hover:translate-x-0.5" />
           </div>
+        </button>
+      </section>
+
+      {/* COMPANY ANNOUNCEMENTS & MY COMPENSATION REVISION STRIP */}
+      <section className="grid sm:grid-cols-2 gap-3.5">
+        <button
+          type="button"
+          onClick={() => onNavigate('announcements')}
+          className="group bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-3 text-left tg-card-hover"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <Megaphone className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-display font-semibold text-zinc-950 dark:text-zinc-100 truncate">
+                Company Announcements
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                {activeAnnouncements.length > 0
+                  ? `${activeAnnouncements[0].isPinned ? '[Pinned] ' : ''}${activeAnnouncements[0].title}`
+                  : 'View company updates, notices & milestones'}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {activeAnnouncements.length > 0 && (
+              <span className="px-2 py-0.5 rounded-md bg-amber-600 text-white text-[11px] font-mono font-bold">
+                {activeAnnouncements.length}
+              </span>
+            )}
+            <ChevronRight className="w-4 h-4 text-zinc-400 transition-transform group-hover:translate-x-0.5" />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('payroll')}
+          className="group bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-3 text-left tg-card-hover"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 flex items-center justify-center shrink-0">
+              <TrendingUp className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-display font-semibold text-zinc-950 dark:text-zinc-100 truncate">
+                My Salary &amp; Revision History
+              </div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                {myLatestRevision
+                  ? `Latest: ${formatMoney(myLatestRevision.revisedSalary, myLatestRevision.currency)} (eff. ${myLatestRevision.effectiveDate})`
+                  : 'View payslips and compensation revision timeline'}
+              </div>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-zinc-400 transition-transform group-hover:translate-x-0.5 shrink-0" />
         </button>
       </section>
 

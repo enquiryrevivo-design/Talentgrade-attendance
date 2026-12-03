@@ -9,9 +9,11 @@ import {
   Clock,
   CheckCircle2,
   ClipboardCheck,
+  Megaphone,
   MessageSquareHeart,
   XCircle,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useCelebrations } from '../context/CelebrationContext';
 import { useHrNotifications } from '../context/HrNotificationContext';
 import { AppPage, CelebrationNotification, HrNotification } from '../types/hr';
@@ -43,6 +45,7 @@ function toMs(ts: unknown, fallbackDate?: string): number {
 }
 
 export function NotificationBell({ onNavigate, align = 'right' }: NotificationBellProps) {
+  const { employee } = useAuth();
   const {
     notifications: celNotifications,
     readNotificationIds: celReadIds,
@@ -65,7 +68,7 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<'unread' | 'history'>('unread');
   const [category, setCategory] = useState<
-    'all' | 'regularization' | 'survey' | 'lifecycle' | 'celebrations'
+    'all' | 'regularization' | 'promotion_revision' | 'announcement' | 'survey' | 'lifecycle' | 'celebrations'
   >('all');
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -87,6 +90,14 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
     () => hrNotifications.filter((n) => (n.category || 'regularization') === 'regularization'),
     [hrNotifications]
   );
+  const promoNotifs = useMemo(
+    () => hrNotifications.filter((n) => n.category === 'promotion_revision'),
+    [hrNotifications]
+  );
+  const announcementNotifs = useMemo(
+    () => hrNotifications.filter((n) => n.category === 'announcement'),
+    [hrNotifications]
+  );
   const surveyNotifs = useMemo(
     () => hrNotifications.filter((n) => n.category === 'survey'),
     [hrNotifications]
@@ -101,6 +112,8 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
     if (
       category === 'all' ||
       category === 'regularization' ||
+      category === 'promotion_revision' ||
+      category === 'announcement' ||
       category === 'survey' ||
       category === 'lifecycle'
     ) {
@@ -186,6 +199,8 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
               {(
                 [
                   { id: 'all', label: 'All' },
+                  { id: 'announcement', label: `News (${announcementNotifs.length})` },
+                  { id: 'promotion_revision', label: `Promo (${promoNotifs.length})` },
                   { id: 'regularization', label: `Att (${regNotifs.length})` },
                   { id: 'lifecycle', label: `Lifecycle (${lifecycleNotifs.length})` },
                   { id: 'survey', label: `Surveys (${surveyNotifs.length})` },
@@ -245,15 +260,25 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
                 if (item.kind === 'hr') {
                   const n = item.hr;
                   const isApproved =
-                    n.eventType === 'approved' || n.eventType === 'onboarding_completed';
+                    n.eventType === 'approved' ||
+                    n.eventType === 'onboarding_completed' ||
+                    n.eventType === 'promotion_approved' ||
+                    n.eventType === 'salary_revision_activated';
                   const isRejected =
                     n.eventType === 'rejected' ||
                     n.eventType === 'document_rejected' ||
-                    n.eventType === 'task_overdue';
+                    n.eventType === 'task_overdue' ||
+                    n.eventType === 'promotion_rejected';
                   const hrCategory = n.category || 'regularization';
                   const targetPage: AppPage =
                     n.targetPage ||
-                    (hrCategory === 'survey'
+                    (hrCategory === 'announcement'
+                      ? 'announcements'
+                      : hrCategory === 'promotion_revision'
+                      ? employee?.role === 'employee'
+                        ? 'payroll'
+                        : 'promotions'
+                      : hrCategory === 'survey'
                       ? 'surveys'
                       : hrCategory === 'lifecycle'
                       ? 'lifecycle'
@@ -290,6 +315,10 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
                             <CheckCircle2 className="w-4 h-4" />
                           ) : isRejected ? (
                             <XCircle className="w-4 h-4" />
+                          ) : hrCategory === 'announcement' ? (
+                            <Megaphone className="w-4 h-4" />
+                          ) : hrCategory === 'promotion_revision' ? (
+                            <Award className="w-4 h-4" />
                           ) : hrCategory === 'survey' ? (
                             <MessageSquareHeart className="w-4 h-4" />
                           ) : hrCategory === 'lifecycle' ? (
@@ -431,6 +460,30 @@ export function NotificationBell({ onNavigate, align = 'right' }: NotificationBe
               <span>Open Employee Surveys</span>
               <ChevronRight className="w-4 h-4" />
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onNavigate('announcements');
+              }}
+              className="w-full px-4 py-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:text-[#B5121B] dark:hover:text-red-400 flex items-center justify-between"
+            >
+              <span>Open Company Announcements</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            {employee && employee.role !== 'employee' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onNavigate('promotions');
+                }}
+                className="w-full px-4 py-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:text-[#B5121B] dark:hover:text-red-400 flex items-center justify-between"
+              >
+                <span>Open Promotions &amp; Revisions</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

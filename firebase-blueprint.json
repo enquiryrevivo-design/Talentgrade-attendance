@@ -27,6 +27,7 @@
         "leavePolicy": { "type": "object" },
         "celebrationSettings": { "type": "object" },
         "attendanceReminders": { "type": "object" },
+        "promotionWorkflowConfig": { "type": "object" },
         "currency": { "type": "string", "maxLength": 10 },
         "teamLeaderPermissions": { "type": "object" },
         "updatedAt": { "type": "string", "format": "date-time" },
@@ -245,7 +246,7 @@
         "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
         "assetType": {
           "type": "string",
-          "enum": ["company_logo", "profile_photo", "attachment", "expense_receipt", "asset_photo", "onboarding_document", "lifecycle_attachment"]
+          "enum": ["company_logo", "profile_photo", "attachment", "expense_receipt", "asset_photo", "onboarding_document", "lifecycle_attachment", "promotion_document", "announcement_attachment"]
         },
         "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
         "mimeType": { "type": "string", "maxLength": 80 },
@@ -329,7 +330,7 @@
       "description": "Internal HR workflow notification for attendance regularization, surveys, and employee lifecycle workflows.",
       "type": "object",
       "properties": {
-        "category": { "type": "string", "enum": ["regularization", "survey", "lifecycle"] },
+        "category": { "type": "string", "enum": ["regularization", "survey", "lifecycle", "promotion_revision", "announcement"] },
         "eventType": {
           "type": "string",
           "enum": [
@@ -347,13 +348,20 @@
             "document_rejected",
             "onboarding_completed",
             "asset_return_reminder",
-            "clearance_pending"
+            "clearance_pending",
+            "promotion_requested",
+            "promotion_approved",
+            "promotion_modification_requested",
+            "promotion_rejected",
+            "salary_revision_activated",
+            "announcement_published",
+            "announcement_important"
           ]
         },
         "audienceType": { "type": "string", "enum": ["user", "reviewers", "company_all", "all_active"] },
         "targetUid": { "type": "string", "maxLength": 128 },
         "targetCompanyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
-        "targetPage": { "type": "string", "enum": ["corrections", "surveys", "lifecycle"] },
+        "targetPage": { "type": "string", "enum": ["corrections", "surveys", "lifecycle", "promotions", "announcements", "payroll"] },
         "requestId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "employeeCode": { "type": "string", "maxLength": 40 },
@@ -1232,6 +1240,242 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PromotionRevisionRequest": {
+      "title": "PromotionRevisionRequest",
+      "description": "Employee promotion and salary revision workflow request with multi-stage approval history and scheduled effective-date activation.",
+      "type": "object",
+      "properties": {
+        "requestType": { "type": "string", "enum": ["promotion", "salary_increment"] },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeUid": { "type": "string", "maxLength": 128 },
+        "employeeCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "currentDepartment": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "proposedDepartment": { "type": "string", "maxLength": 80 },
+        "currentDesignation": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "proposedDesignation": { "type": "string", "maxLength": 80 },
+        "currentManagerUid": { "type": "string", "maxLength": 128 },
+        "currentManagerName": { "type": "string", "maxLength": 120 },
+        "newManagerUid": { "type": "string", "maxLength": 128 },
+        "newManagerName": { "type": "string", "maxLength": 120 },
+        "currency": { "type": "string", "enum": ["INR", "AED"] },
+        "currentSalary": { "type": "number" },
+        "proposedSalary": { "type": "number" },
+        "incrementAmount": { "type": "number" },
+        "incrementPercentage": { "type": "number" },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "performanceJustification": { "type": "string", "maxLength": 1000 },
+        "remarks": { "type": "string", "maxLength": 600 },
+        "effectiveDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "supportingAssetIds": { "type": "array" },
+        "supportingFileNames": { "type": "array" },
+        "requestedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requestedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "requestedByRole": { "type": "string", "maxLength": 40 },
+        "requestDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "workflowSteps": { "type": "array" },
+        "currentStageIndex": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["Draft", "Pending", "ModificationRequested", "Approved", "Scheduled", "Activated", "Rejected", "Cancelled"]
+        },
+        "approvalHistory": { "type": "array" },
+        "lastComment": { "type": "string", "maxLength": 600 },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 120 },
+        "approvedAtIso": { "type": "string", "maxLength": 40 },
+        "activatedAtIso": { "type": "string", "maxLength": 40 },
+        "activatedByUid": { "type": "string", "maxLength": 128 },
+        "activatedByName": { "type": "string", "maxLength": 120 },
+        "salaryHistoryId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "requestType",
+        "employeeId",
+        "employeeUid",
+        "employeeCode",
+        "employeeName",
+        "companyId",
+        "currentDepartment",
+        "currentDesignation",
+        "currency",
+        "currentSalary",
+        "proposedSalary",
+        "incrementAmount",
+        "incrementPercentage",
+        "reason",
+        "effectiveDate",
+        "requestedByUid",
+        "requestedByName",
+        "requestedByRole",
+        "requestDate",
+        "workflowSteps",
+        "currentStageIndex",
+        "status",
+        "approvalHistory",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SalaryHistoryRecord": {
+      "title": "SalaryHistoryRecord",
+      "description": "Immutable chronological record of activated salary revisions and promotions per employee.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requestType": { "type": "string", "enum": ["promotion", "salary_increment"] },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeUid": { "type": "string", "maxLength": 128 },
+        "employeeCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "currency": { "type": "string", "enum": ["INR", "AED"] },
+        "previousSalary": { "type": "number" },
+        "revisedSalary": { "type": "number" },
+        "incrementAmount": { "type": "number" },
+        "incrementPercentage": { "type": "number" },
+        "previousDepartment": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "newDepartment": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "previousDesignation": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "newDesignation": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "previousManagerUid": { "type": "string", "maxLength": 128 },
+        "newManagerUid": { "type": "string", "maxLength": 128 },
+        "effectiveDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "activatedAtIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "remarks": { "type": "string", "maxLength": 600 },
+        "approvedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "approvedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "requestedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requestedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "requestId",
+        "requestType",
+        "employeeId",
+        "employeeUid",
+        "employeeCode",
+        "employeeName",
+        "companyId",
+        "currency",
+        "previousSalary",
+        "revisedSalary",
+        "incrementAmount",
+        "incrementPercentage",
+        "previousDepartment",
+        "newDepartment",
+        "previousDesignation",
+        "newDesignation",
+        "effectiveDate",
+        "activatedAtIso",
+        "reason",
+        "approvedByUid",
+        "approvedByName",
+        "requestedByUid",
+        "requestedByName",
+        "createdAt"
+      ]
+    },
+    "CompanyAnnouncement": {
+      "title": "CompanyAnnouncement",
+      "description": "One-way company announcement broadcast with targeting, scheduling, expiry, pinning, and attachments.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 4000 },
+        "category": {
+          "type": "string",
+          "enum": ["General", "HR Updates", "Payroll Updates", "Attendance", "Holidays", "Company Events", "Important Notice", "Policy Updates", "Other"]
+        },
+        "companyScope": { "type": "string", "enum": ["talentgrade", "mygrade", "all"] },
+        "publishedCompanyScopes": { "type": "array" },
+        "targetScope": { "type": "string", "enum": ["all_company", "company", "departments", "teams", "employees"] },
+        "targetDepartments": { "type": "array" },
+        "targetTeamManagerUids": { "type": "array" },
+        "targetEmployeeIds": { "type": "array" },
+        "imageAssetId": { "type": "string", "maxLength": 128 },
+        "imageFileName": { "type": "string", "maxLength": 160 },
+        "attachmentAssetId": { "type": "string", "maxLength": 128 },
+        "attachmentFileName": { "type": "string", "maxLength": 160 },
+        "attachmentMimeType": { "type": "string", "maxLength": 80 },
+        "publishAtIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "expiryDate": { "type": "string", "maxLength": 10 },
+        "isPinned": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["Draft", "Scheduled", "Active", "Expired", "Archived"] },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorEmployeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "authorRole": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "authorDesignation": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorPhotoAssetId": { "type": "string", "maxLength": 128 },
+        "eligibleCount": { "type": "number" },
+        "publishedAtIso": { "type": "string", "maxLength": 40 },
+        "archivedAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "message",
+        "category",
+        "companyScope",
+        "publishedCompanyScopes",
+        "targetScope",
+        "publishAtIso",
+        "isPinned",
+        "status",
+        "authorUid",
+        "authorEmployeeId",
+        "authorName",
+        "authorRole",
+        "authorDesignation",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AnnouncementReaction": {
+      "title": "AnnouncementReaction",
+      "description": "Strict single-emoji employee reaction per announcement with no text comments or replies.",
+      "type": "object",
+      "properties": {
+        "announcementId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "emoji": { "type": "string", "enum": ["👍", "❤️", "😂", "🎉", "👏", "😮", "🙏"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["announcementId", "companyId", "employeeId", "employeeUid", "emoji", "updatedAt"]
+    },
+    "AnnouncementViewReceipt": {
+      "title": "AnnouncementViewReceipt",
+      "description": "Unique employee view receipt per announcement for HR/Admin engagement analytics.",
+      "type": "object",
+      "properties": {
+        "announcementId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "viewedAtIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "viewedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "announcementId",
+        "companyId",
+        "employeeId",
+        "employeeUid",
+        "employeeName",
+        "department",
+        "viewedAtIso",
+        "viewedAt"
+      ]
     }
   },
   "firestore": {
@@ -1362,6 +1606,26 @@
     "/employeeDocuments/{documentId}": {
       "schema": { "$ref": "#/entities/EmployeeDocument" },
       "description": "Onboarding document requests, uploads, and verification status."
+    },
+    "/promotionRevisionRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/PromotionRevisionRequest" },
+      "description": "Promotion and salary revision workflow requests and approval history."
+    },
+    "/salaryHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/SalaryHistoryRecord" },
+      "description": "Permanent immutable salary revision history records."
+    },
+    "/companyAnnouncements/{announcementId}": {
+      "schema": { "$ref": "#/entities/CompanyAnnouncement" },
+      "description": "One-way company announcements with targeting, scheduling, and attachments."
+    },
+    "/announcementReactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/AnnouncementReaction" },
+      "description": "Emoji-only reactions per announcement keyed by {announcementId}_{employeeUid}."
+    },
+    "/announcementViews/{viewId}": {
+      "schema": { "$ref": "#/entities/AnnouncementViewReceipt" },
+      "description": "Announcement read receipts for HR/Admin engagement tracking."
     }
   }
 }

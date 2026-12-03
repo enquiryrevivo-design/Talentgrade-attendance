@@ -30,10 +30,12 @@ import {
   LeaveApplication,
   LeaveLedgerEntry,
   normalizeCompanyId,
+  SalaryHistoryRecord,
   UserRole,
 } from '../types/hr';
 import { CompanyBadge } from '../components/CompanyBadge';
 import { WorkingHoursAnalytics } from '../components/WorkingHoursAnalytics';
+import { SalaryHistoryPanel } from '../components/SalaryHistoryPanel';
 import {
   adjustEmployeeLeaveBalance,
   BOOTSTRAPPED_ADMIN_EMAIL,
@@ -59,6 +61,7 @@ import {
 } from '../lib/hrService';
 import { fetchAttendanceRegularizations } from '../lib/regularizationService';
 import { computeEmployeeAssetClearance, fetchAssetAssignments, fetchAssets } from '../lib/assetService';
+import { fetchSalaryHistoryForEmployee } from '../lib/promotionService';
 import {
   calculateCasualLeaveEligibilityDate,
   computeEmployeeLeaveAccrualPlan,
@@ -155,7 +158,7 @@ export function EmployeesView() {
 
   // Profile Drawer / Modal
   const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null);
-  const [profileTab, setProfileTab] = useState<'profile' | 'attendance' | 'leave' | 'payroll'>('profile');
+  const [profileTab, setProfileTab] = useState<'profile' | 'attendance' | 'leave' | 'payroll' | 'salary_history'>('profile');
   const [empAttendance, setEmpAttendance] = useState<AttendanceRecord[]>([]);
   const [empApprovedCorrections, setEmpApprovedCorrections] = useState<AttendanceCorrection[]>([]);
   const [empAssetAssignments, setEmpAssetAssignments] = useState<AssetAssignment[]>([]);
@@ -163,6 +166,7 @@ export function EmployeesView() {
   const [empLeaves, setEmpLeaves] = useState<LeaveApplication[]>([]);
   const [empLedger, setEmpLedger] = useState<LeaveLedgerEntry[]>([]);
   const [empSalary, setEmpSalary] = useState<EmployeeSalary | null>(null);
+  const [empSalaryHistory, setEmpSalaryHistory] = useState<SalaryHistoryRecord[]>([]);
   const [editForm, setEditForm] = useState<Partial<Employee>>({});
   const [editCustomSchedule, setEditCustomSchedule] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -230,6 +234,9 @@ export function EmployeesView() {
   const isSuperAdmin = employee.role === 'super_admin';
   const canViewSalary =
     isSuperAdmin || (employee.role === 'team_leader' && settings.teamLeaderPermissions.canViewSalary);
+  const canViewSalaryHistory =
+    canViewSalary ||
+    (employee.role === 'team_leader' && Boolean(settings.teamLeaderPermissions?.canManagePromotions));
 
   const availableLocations =
     settings.locations && settings.locations.length > 0 ? settings.locations : ['India', 'Dubai, UAE'];
@@ -351,6 +358,7 @@ export function EmployeesView() {
   const openProfile = async (emp: Employee) => {
     setSelectedEmp(emp);
     setProfileTab('profile');
+    setEmpSalaryHistory([]);
     const hasCustomSchedule = Boolean(
       emp.officeStartTime ||
         emp.officeEndTime ||
@@ -434,6 +442,10 @@ export function EmployeesView() {
           professionalTax: sal?.professionalTax ?? 0,
           defaultBonus: sal?.defaultBonus ?? 0,
         });
+      }
+      if (canViewSalaryHistory) {
+        const historyList = await fetchSalaryHistoryForEmployee(employee, emp, settings).catch(() => []);
+        setEmpSalaryHistory(historyList);
       }
     } catch {
       // Handled gracefully
@@ -1556,7 +1568,15 @@ export function EmployeesView() {
 
             {/* Tabs */}
             <div className="px-6 py-2.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-2 overflow-x-auto">
-              {(['profile', 'attendance', 'leave', ...(canViewSalary ? ['payroll'] : [])] as const).map((tab) => (
+              {(
+                [
+                  'profile',
+                  'attendance',
+                  'leave',
+                  ...(canViewSalary ? ['payroll'] : []),
+                  ...(canViewSalaryHistory ? ['salary_history'] : []),
+                ] as const
+              ).map((tab) => (
                 <button
                   key={tab}
                   type="button"
@@ -1567,7 +1587,7 @@ export function EmployeesView() {
                       : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                   }`}
                 >
-                  {tab}
+                  {tab === 'salary_history' ? 'Salary History' : tab}
                 </button>
               ))}
             </div>
@@ -2486,6 +2506,14 @@ export function EmployeesView() {
                     </button>
                   )}
                 </form>
+              )}
+
+              {profileTab === 'salary_history' && canViewSalaryHistory && (
+                <SalaryHistoryPanel
+                  records={empSalaryHistory}
+                  allowExport={canViewSalary || isSuperAdmin}
+                  emptyMessage="No approved or activated promotions or salary revisions recorded for this employee yet."
+                />
               )}
             </div>
           </div>

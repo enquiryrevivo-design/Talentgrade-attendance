@@ -586,7 +586,8 @@ export async function reviewAttendanceRegularization(params: {
 
 export async function fetchHrNotifications(
   employee: Employee,
-  canApproveCorrections: boolean
+  canApproveCorrections: boolean,
+  canManagePromotions = false
 ): Promise<HrNotification[]> {
   try {
     const actorCompanyId = normalizeCompanyId(employee.companyId);
@@ -595,7 +596,7 @@ export async function fetchHrNotifications(
       query(collection(db, 'hrNotifications'), where('audienceType', '==', 'all_active')),
       query(collection(db, 'hrNotifications'), where('targetCompanyId', '==', actorCompanyId)),
     ];
-    if (employee.role === 'super_admin' || canApproveCorrections) {
+    if (employee.role === 'super_admin' || canApproveCorrections || canManagePromotions) {
       queries.push(
         query(collection(db, 'hrNotifications'), where('audienceType', '==', 'reviewers'))
       );

@@ -40,6 +40,15 @@ export function HrNotificationProvider({ children }: { children: React.ReactNode
     );
   }, [employee, settings?.teamLeaderPermissions?.canApproveCorrections]);
 
+  const canManagePromotions = useMemo(() => {
+    if (!employee) return false;
+    return (
+      employee.role === 'super_admin' ||
+      (employee.role === 'team_leader' &&
+        Boolean(settings?.teamLeaderPermissions?.canManagePromotions))
+    );
+  }, [employee, settings?.teamLeaderPermissions?.canManagePromotions]);
+
   const refreshRegularizationState = useCallback(async () => {
     if (!employee) {
       setNotifications([]);
@@ -50,7 +59,7 @@ export function HrNotificationProvider({ children }: { children: React.ReactNode
     setLoading(true);
     try {
       const [notifs, reads, regs] = await Promise.all([
-        fetchHrNotifications(employee, canReviewRegularizations),
+        fetchHrNotifications(employee, canReviewRegularizations, canManagePromotions),
         fetchMyNotificationReads(employee.uid),
         fetchAttendanceRegularizations(employee, canReviewRegularizations),
       ]);
@@ -62,7 +71,7 @@ export function HrNotificationProvider({ children }: { children: React.ReactNode
     } finally {
       setLoading(false);
     }
-  }, [employee, canReviewRegularizations]);
+  }, [employee, canReviewRegularizations, canManagePromotions]);
 
   useEffect(() => {
     refreshRegularizationState();
@@ -73,12 +82,21 @@ export function HrNotificationProvider({ children }: { children: React.ReactNode
     const actorCompanyId = normalizeCompanyId(employee.companyId);
     return notifications.filter((n) => {
       if (n.audienceType === 'user') return n.targetUid === employee.uid;
-      if (n.audienceType === 'reviewers') return canReviewRegularizations;
+      if (n.audienceType === 'reviewers') {
+        if (n.category === 'promotion_revision') {
+          if (employee.role === 'super_admin') return true;
+          if (employee.role === 'team_leader' && canManagePromotions) {
+            return !n.targetCompanyId || n.targetCompanyId === actorCompanyId;
+          }
+          return false;
+        }
+        return canReviewRegularizations;
+      }
       if (n.audienceType === 'all_active') return true;
       if (n.audienceType === 'company_all') return n.targetCompanyId === actorCompanyId;
       return false;
     });
-  }, [notifications, employee, canReviewRegularizations]);
+  }, [notifications, employee, canReviewRegularizations, canManagePromotions]);
 
   const unreadCount = useMemo(
     () => visibleNotifications.filter((n) => !readIds.has(n.id)).length,

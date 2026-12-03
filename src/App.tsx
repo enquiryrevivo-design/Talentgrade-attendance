@@ -22,6 +22,8 @@ import { ExpensesView } from './views/ExpensesView';
 import { AssetsView } from './views/AssetsView';
 import { LifecycleView } from './views/LifecycleView';
 import { SurveysView } from './views/SurveysView';
+import { PromotionsView } from './views/PromotionsView';
+import { AnnouncementsView } from './views/AnnouncementsView';
 import { CelebrationProvider } from './context/CelebrationContext';
 import { HrNotificationProvider } from './context/HrNotificationContext';
 import { CelebrationWishModal } from './components/CelebrationWishModal';
@@ -35,6 +37,8 @@ const VALID_PAGES = new Set<AppPage>([
   'assets',
   'lifecycle',
   'surveys',
+  'promotions',
+  'announcements',
   'employees',
   'payroll',
   'celebrations',
@@ -178,6 +182,10 @@ function AppRouter() {
         return <LifecycleView />;
       case 'surveys':
         return <SurveysView />;
+      case 'promotions':
+        return employee.role === 'employee' ? <DashboardView onNavigate={setActivePage} /> : <PromotionsView />;
+      case 'announcements':
+        return <AnnouncementsView />;
       case 'employees':
         return employee.role === 'employee' ? <DashboardView onNavigate={setActivePage} /> : <EmployeesView />;
       case 'payroll':

@@ -36,10 +36,12 @@ import {
   resolveCompanyProfile,
   resolveConfiguredMonthlySalaryBasis,
   roundCurrency2,
+  SalaryHistoryRecord,
   SalaryLineItem,
   validateLopInputs,
 } from '../types/hr';
 import { CompanyBadge } from '../components/CompanyBadge';
+import { SalaryHistoryPanel } from '../components/SalaryHistoryPanel';
 import {
   bulkGeneratePayrollRecords,
   fetchAllEmployees,
@@ -53,6 +55,7 @@ import {
   savePayrollRecord,
   uploadMediaAsset,
 } from '../lib/hrService';
+import { activateDueSalaryRevisions, fetchSalaryHistoryForEmployee } from '../lib/promotionService';
 
 export function PayrollView() {
   const { employee, settings } = useAuth();
@@ -66,6 +69,7 @@ export function PayrollView() {
   const [salaries, setSalaries] = useState<EmployeeSalary[]>([]);
   const [payrolls, setPayrolls] = useState<PayrollRecord[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
+  const [mySalaryHistory, setMySalaryHistory] = useState<SalaryHistoryRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Workbench State
@@ -132,16 +136,28 @@ export function PayrollView() {
       const canViewSalary =
         isSuperAdmin ||
         (employee.role === 'team_leader' && Boolean(settings?.teamLeaderPermissions?.canViewSalary));
-      const [empList, salList, payList, attList] = await Promise.all([
+      const canActivateRevisions =
+        isSuperAdmin ||
+        (employee.role === 'team_leader' && Boolean(settings?.teamLeaderPermissions?.canManagePromotions));
+
+      if (canActivateRevisions) {
+        await activateDueSalaryRevisions({ actor: employee, settings }).catch(() => 0);
+      }
+
+      const [empList, salList, payList, attList, ownHistory] = await Promise.all([
         isSuperAdmin ? fetchAllEmployees(employee, true) : Promise.resolve([employee]),
         isSuperAdmin ? fetchAllSalaries() : Promise.resolve([]),
         fetchPayrollRecords(employee, canViewSalary),
         fetchAttendanceRecords(employee, undefined, settings?.teamLeaderPermissions?.canViewAllEmployees ?? true),
+        !isSuperAdmin
+          ? fetchSalaryHistoryForEmployee(employee, employee, settings).catch(() => [])
+          : Promise.resolve([]),
       ]);
       setEmployees(empList);
       setSalaries(salList);
       setPayrolls(payList);
       setAttendance(attList);
+      setMySalaryHistory(ownHistory);
 
       if (isSuperAdmin && empList.length > 0 && !selectedEmpId) {
         setSelectedEmpId(empList[0].id);
@@ -152,7 +168,12 @@ export function PayrollView() {
     } finally {
       setLoading(false);
     }
-  }, [employee, settings?.teamLeaderPermissions?.canViewSalary, settings?.teamLeaderPermissions?.canViewAllEmployees, selectedEmpId, showToast]);
+  }, [
+    employee,
+    settings,
+    selectedEmpId,
+    showToast,
+  ]);
 
   useEffect(() => {
     loadData();
@@ -575,10 +596,19 @@ export function PayrollView() {
     e.preventDefault();
     setBulkGenerating(true);
     try {
+      const activatedCount = await activateDueSalaryRevisions({
+        actor: employee,
+        settings,
+      }).catch(() => 0);
+      const effectiveEmployees =
+        activatedCount > 0 ? await fetchAllEmployees(employee, true) : employees;
+      const effectiveSalaries =
+        activatedCount > 0 ? await fetchAllSalaries() : salaries;
+
       const res = await bulkGeneratePayrollRecords(
         {
-          employees,
-          salaries,
+          employees: effectiveEmployees,
+          salaries: effectiveSalaries,
           existingPayrolls: payrolls,
           attendance,
           settings,
@@ -735,6 +765,17 @@ export function PayrollView() {
               })}
             </div>
           )}
+        </section>
+
+        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5">
+          <SalaryHistoryPanel
+            records={mySalaryHistory}
+            loading={loading}
+            allowExport={false}
+            title="My Compensation & Salary History"
+            subtitle="Approved and activated promotions and salary increments on your record"
+            emptyMessage="No approved salary revisions or promotions have taken effect on your record yet."
+          />
         </section>
 
         {pdfPreviewUrl && (

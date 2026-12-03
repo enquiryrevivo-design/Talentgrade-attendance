@@ -17,6 +17,8 @@ import {
   Laptop,
   ClipboardCheck,
   MessageSquareHeart,
+  Award,
+  Megaphone,
 } from 'lucide-react';
 import { AppPage, normalizeCompanyId, resolveCompanyProfile, UserRole } from '../types/hr';
 import { useAuth } from '../context/AuthContext';
@@ -43,7 +45,9 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'assets', label: 'Assets', icon: Laptop, roles: ['super_admin', 'team_leader', 'employee'] },
   { id: 'lifecycle', label: 'Lifecycle', icon: ClipboardCheck, roles: ['super_admin', 'team_leader', 'employee'] },
   { id: 'surveys', label: 'Surveys', icon: MessageSquareHeart, roles: ['super_admin', 'team_leader', 'employee'] },
+  { id: 'promotions', label: 'Promotions', icon: Award, roles: ['super_admin', 'team_leader'] },
   { id: 'payroll', label: 'Payroll', icon: Receipt, roles: ['super_admin', 'employee', 'team_leader'] },
+  { id: 'announcements', label: 'Announcements', icon: Megaphone, roles: ['super_admin', 'team_leader', 'employee'] },
   { id: 'celebrations', label: 'Celebrations', icon: Cake, roles: ['super_admin', 'team_leader', 'employee'] },
   { id: 'reports', label: 'Reports', icon: BarChart3, roles: ['super_admin', 'team_leader'] },
   { id: 'settings', label: 'Settings', icon: Settings, roles: ['super_admin', 'team_leader', 'employee'] },

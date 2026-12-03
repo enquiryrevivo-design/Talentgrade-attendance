@@ -50,10 +50,12 @@ import {
   UserRole,
   assertCurrencyAllowedForCompany,
   calculateLopMetrics,
+  DEFAULT_PROMOTION_WORKFLOW_CONFIG,
   enforceCompanyCurrency,
   LOP_CALCULATION_BASIS_LABEL,
   normalizeCompaniesMap,
   normalizeCompanyId,
+  normalizePromotionWorkflowConfig,
   resolveCompanyProfile,
   resolveConfiguredMonthlySalaryBasis,
   roundCurrency2,
@@ -303,6 +305,7 @@ export async function getCompanySettings(): Promise<CompanySettings | null> {
     return {
       ...raw,
       companies: normalizeCompaniesMap(raw),
+      promotionWorkflowConfig: normalizePromotionWorkflowConfig(raw.promotionWorkflowConfig),
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, 'companySettings/main');
@@ -323,6 +326,7 @@ export async function saveCompanySettings(
         companies: normalizedCompanies,
         celebrationSettings: normalizeCelebrationSettings(settings.celebrationSettings),
         attendanceReminders: normalizeAttendanceReminderSettings(settings.attendanceReminders),
+        promotionWorkflowConfig: normalizePromotionWorkflowConfig(settings.promotionWorkflowConfig),
         locations: settings.locations || ['India', 'Dubai, UAE'],
         supportedCurrencies: settings.supportedCurrencies || ['INR', 'AED'],
         updatedAt: serverTimestamp(),
@@ -427,6 +431,7 @@ export async function bootstrapCompanyAndAdmin(user: User): Promise<{
       leavePolicy: DEFAULT_LEAVE_POLICY,
       celebrationSettings: DEFAULT_CELEBRATION_SETTINGS,
       attendanceReminders: DEFAULT_ATTENDANCE_REMINDER_SETTINGS,
+      promotionWorkflowConfig: DEFAULT_PROMOTION_WORKFLOW_CONFIG,
       currency: 'INR',
       teamLeaderPermissions: {
         canViewAllEmployees: true,
@@ -438,6 +443,8 @@ export async function bootstrapCompanyAndAdmin(user: User): Promise<{
         canManageAssets: false,
         canManageSurveys: false,
         canManageLifecycle: false,
+        canManagePromotions: false,
+        canPostAnnouncements: false,
       },
       updatedBy: user.uid,
     };
@@ -451,6 +458,7 @@ export async function bootstrapCompanyAndAdmin(user: User): Promise<{
     !settings.leavePolicy ||
     !settings.celebrationSettings ||
     !settings.attendanceReminders ||
+    !settings.promotionWorkflowConfig ||
     !settings.companies
   ) {
     // Non-destructive upgrade: preserve all existing settings and add defaults if missing
@@ -465,6 +473,7 @@ export async function bootstrapCompanyAndAdmin(user: User): Promise<{
       leavePolicy: normalizeLeavePolicyConfig(settings.leavePolicy),
       celebrationSettings: normalizeCelebrationSettings(settings.celebrationSettings),
       attendanceReminders: normalizeAttendanceReminderSettings(settings.attendanceReminders),
+      promotionWorkflowConfig: normalizePromotionWorkflowConfig(settings.promotionWorkflowConfig),
       updatedBy: user.uid,
     };
     await setDoc(doc(db, 'companySettings', 'main'), cleanObject({
