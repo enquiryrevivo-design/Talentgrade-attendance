@@ -304,21 +304,21 @@ export function TeamAvailabilityView() {
   return (
     <div className="space-y-6">
       {/* Header & Quick Personal Status Bar */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2">
-            <Activity className="w-5 h-5 text-[#B5121B]" />
+            <Activity className="w-5 h-5 text-[#B5121B] shrink-0" />
             <h1 className="text-xl sm:text-2xl font-display font-semibold text-zinc-950 dark:text-zinc-100">
               Team Availability
             </h1>
           </div>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 break-words">
             Live availability across {isSuperAdmin ? 'TalentGrade & MyGrade' : getCompanyShortName(employee.companyId)} — updates instantly in real time
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="text-left sm:text-right">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="text-left sm:text-right min-w-0">
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Your current status</div>
             <div className="text-[11px] font-mono text-zinc-400 tabular-nums">
               {myResolved?.updatedAtIso
@@ -326,25 +326,27 @@ export function TeamAvailabilityView() {
                 : 'Ready to update'}
             </div>
           </div>
-          <StatusSelectorPopover variant="card" dropdownDirection="down" align="right" />
-          {myRecord?.customMessage && (
-            <button
-              type="button"
-              onClick={() => void clearMyStatusMessage()}
-              className="min-h-[36px] px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-600 dark:text-zinc-300 hover:border-[#B5121B]"
-            >
-              Clear note
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 max-w-full">
+            <StatusSelectorPopover variant="card" dropdownDirection="down" align="right" />
+            {myRecord?.customMessage && (
+              <button
+                type="button"
+                onClick={() => void clearMyStatusMessage()}
+                className="min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-600 dark:text-zinc-300 hover:border-[#B5121B]"
+              >
+                Clear note
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Live Workforce Presence Summary Strip */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
         <button
           type="button"
           onClick={() => setStatusFilter('all')}
-          className={`text-left bg-white dark:bg-zinc-900 border rounded-xl p-3.5 tg-card-hover transition-colors ${
+          className={`min-w-0 text-left bg-white dark:bg-zinc-900 border rounded-xl p-3 sm:p-3.5 tg-card-hover transition-colors ${
             statusFilter === 'all'
               ? 'border-[#B5121B] ring-1 ring-[#B5121B]/20'
               : 'border-zinc-200 dark:border-zinc-800'
@@ -359,15 +361,15 @@ export function TeamAvailabilityView() {
         <button
           type="button"
           onClick={() => setStatusFilter(statusFilter === 'Available' ? 'all' : 'Available')}
-          className={`text-left bg-white dark:bg-zinc-900 border rounded-xl p-3.5 tg-card-hover transition-colors ${
+          className={`min-w-0 text-left bg-white dark:bg-zinc-900 border rounded-xl p-3 sm:p-3.5 tg-card-hover transition-colors ${
             statusFilter === 'Available'
               ? 'border-emerald-500 ring-1 ring-emerald-500/20'
               : 'border-zinc-200 dark:border-zinc-800'
           }`}
         >
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            Available
+          <div className="flex items-center gap-1.5 text-[11px] leading-tight text-zinc-500 dark:text-zinc-400">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+            <span>Available</span>
           </div>
           <div className="text-2xl font-bold font-mono tabular-nums mt-1 text-emerald-700 dark:text-emerald-400">
             {summaryCounts.available}
@@ -377,15 +379,15 @@ export function TeamAvailabilityView() {
         <button
           type="button"
           onClick={() => setStatusFilter(statusFilter === 'Busy' ? 'all' : 'Busy')}
-          className={`text-left bg-white dark:bg-zinc-900 border rounded-xl p-3.5 tg-card-hover transition-colors ${
+          className={`min-w-0 text-left bg-white dark:bg-zinc-900 border rounded-xl p-3 sm:p-3.5 tg-card-hover transition-colors ${
             statusFilter === 'Busy'
               ? 'border-red-500 ring-1 ring-red-500/20'
               : 'border-zinc-200 dark:border-zinc-800'
           }`}
         >
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-            <span className="w-2 h-2 rounded-full bg-red-500" />
-            Busy / Meeting / DND
+          <div className="flex items-center gap-1.5 text-[11px] leading-tight text-zinc-500 dark:text-zinc-400">
+            <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
+            <span>Busy / Meeting / DND</span>
           </div>
           <div className="text-2xl font-bold font-mono tabular-nums mt-1 text-[#B5121B] dark:text-red-400">
             {summaryCounts.occupied}
@@ -397,15 +399,15 @@ export function TeamAvailabilityView() {
           onClick={() =>
             setStatusFilter(statusFilter === 'Working Remotely' ? 'all' : 'Working Remotely')
           }
-          className={`text-left bg-white dark:bg-zinc-900 border rounded-xl p-3.5 tg-card-hover transition-colors ${
+          className={`min-w-0 text-left bg-white dark:bg-zinc-900 border rounded-xl p-3 sm:p-3.5 tg-card-hover transition-colors ${
             statusFilter === 'Working Remotely'
               ? 'border-blue-500 ring-1 ring-blue-500/20'
               : 'border-zinc-200 dark:border-zinc-800'
           }`}
         >
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-            <span className="w-2 h-2 rounded-full bg-blue-500" />
-            Working Remotely
+          <div className="flex items-center gap-1.5 text-[11px] leading-tight text-zinc-500 dark:text-zinc-400">
+            <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
+            <span>Working Remotely</span>
           </div>
           <div className="text-2xl font-bold font-mono tabular-nums mt-1 text-blue-700 dark:text-blue-400">
             {summaryCounts.remote}
@@ -415,15 +417,15 @@ export function TeamAvailabilityView() {
         <button
           type="button"
           onClick={() => setStatusFilter(statusFilter === 'Away' ? 'all' : 'Away')}
-          className={`text-left bg-white dark:bg-zinc-900 border rounded-xl p-3.5 tg-card-hover transition-colors ${
+          className={`min-w-0 text-left bg-white dark:bg-zinc-900 border rounded-xl p-3 sm:p-3.5 tg-card-hover transition-colors ${
             statusFilter === 'Away'
               ? 'border-amber-500 ring-1 ring-amber-500/20'
               : 'border-zinc-200 dark:border-zinc-800'
           }`}
         >
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-            <span className="w-2 h-2 rounded-full bg-amber-500" />
-            Away
+          <div className="flex items-center gap-1.5 text-[11px] leading-tight text-zinc-500 dark:text-zinc-400">
+            <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+            <span>Away</span>
           </div>
           <div className="text-2xl font-bold font-mono tabular-nums mt-1 text-amber-700 dark:text-amber-400">
             {summaryCounts.away}
@@ -433,15 +435,15 @@ export function TeamAvailabilityView() {
         <button
           type="button"
           onClick={() => setStatusFilter(statusFilter === 'On Leave' ? 'all' : 'On Leave')}
-          className={`text-left bg-white dark:bg-zinc-900 border rounded-xl p-3.5 tg-card-hover transition-colors ${
+          className={`min-w-0 text-left bg-white dark:bg-zinc-900 border rounded-xl p-3 sm:p-3.5 tg-card-hover transition-colors ${
             statusFilter === 'On Leave'
               ? 'border-sky-500 ring-1 ring-sky-500/20'
               : 'border-zinc-200 dark:border-zinc-800'
           }`}
         >
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-            <span className="w-2 h-2 rounded-full bg-zinc-400" />
-            Leave / Offline
+          <div className="flex items-center gap-1.5 text-[11px] leading-tight text-zinc-500 dark:text-zinc-400">
+            <span className="w-2 h-2 rounded-full bg-zinc-400 shrink-0" />
+            <span>Leave / Offline</span>
           </div>
           <div className="text-2xl font-bold font-mono tabular-nums mt-1 text-zinc-700 dark:text-zinc-300">
             {summaryCounts.leaveOrOffline}
@@ -450,16 +452,16 @@ export function TeamAvailabilityView() {
       </section>
 
       {/* Search & Multi-Facet Filter Bar */}
-      <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3 text-xs">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3.5 sm:p-4 space-y-3 text-xs">
+        <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2.5">
+          <div className="relative col-span-full sm:flex-1 sm:min-w-[220px] min-w-0">
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search employee name, ID, designation, or status note..."
-              className="w-full min-h-[38px] pl-9 pr-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+              className="w-full min-w-0 min-h-[40px] sm:min-h-[38px] pl-9 pr-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
             />
           </div>
 
@@ -468,7 +470,7 @@ export function TeamAvailabilityView() {
               value={companyFilter}
               onChange={(e) => setCompanyFilter(e.target.value as 'all' | CompanyId)}
               aria-label="Filter by company"
-              className="min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-medium"
+              className="w-full sm:w-auto min-w-0 max-w-full min-h-[40px] sm:min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-medium"
             >
               <option value="all">All Companies</option>
               <option value="talentgrade">{settings?.companies?.talentgrade?.shortName || 'TalentGrade'}</option>
@@ -480,7 +482,7 @@ export function TeamAvailabilityView() {
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
             aria-label="Filter by department"
-            className="min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+            className="w-full sm:w-auto min-w-0 max-w-full min-h-[40px] sm:min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
           >
             <option value="all">All Departments</option>
             {filterOptions.departments.map((d) => (
@@ -494,7 +496,7 @@ export function TeamAvailabilityView() {
             value={teamFilter}
             onChange={(e) => setTeamFilter(e.target.value)}
             aria-label="Filter by team"
-            className="min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+            className="w-full sm:w-auto min-w-0 max-w-full min-h-[40px] sm:min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
           >
             <option value="all">All Teams</option>
             {(isTeamLeader || isSuperAdmin) && (
@@ -511,7 +513,7 @@ export function TeamAvailabilityView() {
             value={designationFilter}
             onChange={(e) => setDesignationFilter(e.target.value)}
             aria-label="Filter by designation"
-            className="min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+            className="w-full sm:w-auto min-w-0 max-w-full min-h-[40px] sm:min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
           >
             <option value="all">All Designations</option>
             {filterOptions.designations.map((desig) => (
@@ -525,7 +527,7 @@ export function TeamAvailabilityView() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'all' | EffectiveAvailabilityStatus)}
             aria-label="Filter by availability status"
-            className="min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-medium"
+            className="w-full sm:w-auto min-w-0 max-w-full min-h-[40px] sm:min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-medium"
           >
             <option value="all">All Statuses</option>
             {EFFECTIVE_FILTER_STATUSES.map((st) => (
@@ -535,36 +537,41 @@ export function TeamAvailabilityView() {
             ))}
           </select>
 
-          <div className="inline-flex rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 p-0.5 ml-auto">
-            <button
-              type="button"
-              onClick={() => setViewMode('grid')}
-              aria-label="Card grid view"
-              className={`min-h-[32px] px-2.5 rounded-lg inline-flex items-center gap-1 ${
-                viewMode === 'grid'
-                  ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 shadow-sm font-medium'
-                  : 'text-zinc-500'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('list')}
-              aria-label="Compact list view"
-              className={`min-h-[32px] px-2.5 rounded-lg inline-flex items-center gap-1 ${
-                viewMode === 'list'
-                  ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 shadow-sm font-medium'
-                  : 'text-zinc-500'
-              }`}
-            >
-              <List className="w-3.5 h-3.5" />
-            </button>
+          <div className="col-span-full sm:col-auto flex items-center justify-between sm:justify-end sm:ml-auto gap-2">
+            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 sm:hidden">
+              {filteredItems.length} member{filteredItems.length === 1 ? '' : 's'}
+            </span>
+            <div className="inline-flex rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                aria-label="Card grid view"
+                className={`min-h-[34px] sm:min-h-[32px] px-2.5 rounded-lg inline-flex items-center gap-1 ${
+                  viewMode === 'grid'
+                    ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 shadow-sm font-medium'
+                    : 'text-zinc-500'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                aria-label="Compact list view"
+                className={`min-h-[34px] sm:min-h-[32px] px-2.5 rounded-lg inline-flex items-center gap-1 ${
+                  viewMode === 'list'
+                    ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 shadow-sm font-medium'
+                    : 'text-zinc-500'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </div>
 
         {hasActiveFilters && (
-          <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500 pt-1">
             <span>
               Showing {filteredItems.length} of {companyScopedItems.length} team members
             </span>
@@ -582,7 +589,7 @@ export function TeamAvailabilityView() {
 
       {/* Availability Cards / List */}
       {loading && items.length === 0 ? (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
               key={idx}
@@ -591,7 +598,7 @@ export function TeamAvailabilityView() {
           ))}
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-12 text-center space-y-2.5">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 sm:p-12 text-center space-y-2.5">
           <Users className="w-9 h-9 text-zinc-300 dark:text-zinc-700 mx-auto" />
           <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             No matching team members found
@@ -603,14 +610,14 @@ export function TeamAvailabilityView() {
             <button
               type="button"
               onClick={resetFilters}
-              className="mt-2 min-h-[36px] px-4 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium hover:border-[#B5121B]"
+              className="mt-2 min-h-[38px] px-4 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium hover:border-[#B5121B]"
             >
               Clear Filters
             </button>
           )}
         </div>
       ) : viewMode === 'grid' ? (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
           {filteredItems.map((item) => {
             const photoUrl = item.profilePhotoAssetId
               ? photoCache[item.profilePhotoAssetId]?.dataUrl
@@ -623,14 +630,14 @@ export function TeamAvailabilityView() {
             return (
               <article
                 key={item.employeeId}
-                className={`bg-white dark:bg-zinc-900 border rounded-2xl p-4 sm:p-5 space-y-3.5 tg-card-hover transition-colors ${
+                className={`min-w-0 bg-white dark:bg-zinc-900 border rounded-2xl p-4 sm:p-5 space-y-3.5 tg-card-hover transition-colors ${
                   isSelf
                     ? 'border-zinc-400 dark:border-zinc-600'
                     : 'border-zinc-200 dark:border-zinc-800'
                 }`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-start justify-between gap-2.5 sm:gap-3">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
                     <div className="relative shrink-0">
                       {photoUrl ? (
                         <img
@@ -648,9 +655,9 @@ export function TeamAvailabilityView() {
                       </span>
                     </div>
 
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-100 truncate">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                        <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-100 break-words leading-snug">
                           {item.fullName}
                         </h2>
                         {isSelf && (
@@ -659,24 +666,28 @@ export function TeamAvailabilityView() {
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 break-words leading-snug mt-0.5">
                         {item.designation} · {item.department}
                       </p>
-                      <div className="flex items-center gap-2 mt-0.5 text-[11px] text-zinc-400">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] text-zinc-400">
                         <span className="font-mono">{item.employeeCode}</span>
                         {item.managerName && (
-                          <span className="truncate">· Team {item.managerName.split(' ')[0]}</span>
+                          <span className="break-words">· Team {item.managerName.split(' ')[0]}</span>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  {isSuperAdmin && <CompanyBadge companyId={item.companyId} />}
+                  {isSuperAdmin && (
+                    <div className="shrink-0">
+                      <CompanyBadge companyId={item.companyId} />
+                    </div>
+                  )}
                 </div>
 
                 {/* Status Row */}
                 <div
-                  className={`px-3 py-2 rounded-xl border ${meta.borderClass} ${meta.bgClass} flex items-center justify-between gap-2`}
+                  className={`px-3 py-2 rounded-xl border ${meta.borderClass} ${meta.bgClass} flex flex-wrap items-center justify-between gap-x-2 gap-y-1`}
                 >
                   <AvailabilityBadge resolved={item.resolved} nowMs={nowMs} size="sm" showExpiry />
                   <span
@@ -687,7 +698,7 @@ export function TeamAvailabilityView() {
                         : undefined
                     }
                   >
-                    <Clock className="w-3 h-3" />
+                    <Clock className="w-3 h-3 shrink-0" />
                     {formatAvailabilityLastUpdated(item.resolved.updatedAtIso, nowMs)}
                   </span>
                 </div>
@@ -696,10 +707,12 @@ export function TeamAvailabilityView() {
                 {item.resolved.customMessage ? (
                   <div className="flex items-start gap-2 text-xs text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-950/70 rounded-xl px-3 py-2 border border-zinc-100 dark:border-zinc-800/80">
                     <MessageSquare className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5" />
-                    <p className="line-clamp-2 break-words">{item.resolved.customMessage}</p>
+                    <p className="break-words whitespace-pre-wrap leading-relaxed min-w-0 flex-1">
+                      {item.resolved.customMessage}
+                    </p>
                   </div>
                 ) : (
-                  <p className="text-[11px] text-zinc-400 dark:text-zinc-500 px-1 truncate">
+                  <p className="text-[11px] text-zinc-400 dark:text-zinc-500 px-1 break-words">
                     {meta.description}
                   </p>
                 )}
@@ -709,7 +722,85 @@ export function TeamAvailabilityView() {
         </div>
       ) : (
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Mobile Compact List (zero horizontal scroll) */}
+          <div className="sm:hidden divide-y divide-zinc-100 dark:divide-zinc-800">
+            {filteredItems.map((item) => {
+              const photoUrl = item.profilePhotoAssetId
+                ? photoCache[item.profilePhotoAssetId]?.dataUrl
+                : undefined;
+              const isSelf = item.employeeId === employee.id;
+              const meta =
+                AVAILABILITY_STATUS_META[item.resolved.effectiveStatus] ||
+                AVAILABILITY_STATUS_META.Offline;
+
+              return (
+                <div key={item.employeeId} className="p-3.5 space-y-2.5 min-w-0">
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <div className="relative shrink-0">
+                        {photoUrl ? (
+                          <img
+                            src={photoUrl}
+                            alt={item.fullName}
+                            className="w-9 h-9 rounded-full object-cover border border-zinc-200 dark:border-zinc-700"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-full bg-zinc-900 dark:bg-zinc-800 text-white flex items-center justify-center text-[11px] font-semibold">
+                            {getInitials(item.fullName)}
+                          </div>
+                        )}
+                        <span className="absolute -bottom-0.5 -right-0.5">
+                          <AvailabilityBadge resolved={item.resolved} dotOnly size="xs" />
+                        </span>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline gap-x-1.5">
+                          <span className="text-xs font-semibold text-zinc-950 dark:text-zinc-100 break-words">
+                            {item.fullName}
+                          </span>
+                          {isSelf && (
+                            <span className="text-[10px] font-medium text-[#B5121B] dark:text-red-400">
+                              (You)
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 break-words">
+                          {item.department} · {item.designation}
+                        </div>
+                        <div className="text-[10px] text-zinc-400 font-mono">
+                          {item.employeeCode}
+                          {item.managerName ? ` · Team ${item.managerName.split(' ')[0]}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    {isSuperAdmin && (
+                      <div className="shrink-0">
+                        <CompanyBadge companyId={item.companyId} />
+                      </div>
+                    )}
+                  </div>
+
+                  <div
+                    className={`px-2.5 py-1.5 rounded-xl border ${meta.borderClass} ${meta.bgClass} flex flex-wrap items-center justify-between gap-x-2 gap-y-1`}
+                  >
+                    <AvailabilityBadge resolved={item.resolved} nowMs={nowMs} size="xs" showExpiry />
+                    <span className="text-[10px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                      {formatAvailabilityLastUpdated(item.resolved.updatedAtIso, nowMs)}
+                    </span>
+                  </div>
+
+                  {item.resolved.customMessage && (
+                    <p className="text-[11px] text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-950/70 rounded-xl px-2.5 py-1.5 border border-zinc-100 dark:border-zinc-800/80 break-words whitespace-pre-wrap">
+                      {item.resolved.customMessage}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Tablet / Desktop Table View */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/50 text-zinc-500">

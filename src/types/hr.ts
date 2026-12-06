@@ -284,6 +284,37 @@ import type {
   EmployeeReminderPreferences,
 } from '../../shared/attendanceReminderEngine';
 import type { PromotionWorkflowConfig } from '../../shared/promotionRevisionEngine';
+import type { CompanyLocationScheduleConfig } from '../../shared/workingHoursSchedule';
+
+export {
+  DAY_NAMES_FULL,
+  DAY_NAMES_SHORT,
+  DEFAULT_INDIA_SATURDAY_OVERRIDE,
+  DEFAULT_LOCATION_SCHEDULES,
+  cloneDefaultLocationSchedules,
+  computeEffectiveDayThresholds,
+  computeWeeklyOffDays,
+  evaluateAttendanceTimings,
+  formatHHmm12Hour,
+  getLocationScheduleConfig,
+  hhmmToMinutes,
+  isValidHHmm,
+  makeLocationScheduleKey,
+  normalizeCanonicalLocationName,
+  normalizeLocationSchedulesMap,
+  normalizeWorkingDaysArray,
+  parseDateToDayOfWeek,
+  resolveEmployeeScheduleForDate,
+  resolveSafeTimezoneForLocation,
+  utcIsoToLocalHHmm,
+  type CompanyLocationScheduleConfig,
+  type DayScheduleOverride,
+  type EvaluatedAttendanceTimings,
+  type ResolvedDaySchedule,
+  type ScheduleEmployeeLike,
+  type ScheduleResolutionSource,
+  type ScheduleSettingsLike,
+} from '../../shared/workingHoursSchedule';
 
 export type LeaveStatus = 'Pending' | 'Approved' | 'Rejected' | 'Cancelled';
 
@@ -327,6 +358,7 @@ export interface CompanySettings {
   halfDayMinHours: number;
   fullDayMinHours: number;
   workingDays: number[]; // 0 = Sun ... 6 = Sat
+  locationSchedules?: Record<string, CompanyLocationScheduleConfig>;
   holidays?: HolidayItem[];
   defaultSickLeave: number;
   defaultCasualLeave: number;
@@ -439,9 +471,13 @@ export interface AttendanceRecord {
   punchOutPhotoExpired?: boolean;
   punchOutPhotoExpiredAt?: string;
   workingMinutes: number;
+  scheduledEndTime?: string; // HH:mm
+  expectedMinutes?: number;
   status: AttendanceStatus;
   isLate: boolean;
   lateByMinutes: number;
+  isEarlyDeparture?: boolean;
+  earlyDepartureMinutes?: number;
   notes?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -485,9 +521,13 @@ export interface RegularizationAppliedChanges {
   punchInTime?: string;
   punchOutTime?: string;
   workingMinutes: number;
+  scheduledEndTime?: string;
+  expectedMinutes?: number;
   status: AttendanceStatus;
   isLate: boolean;
   lateByMinutes: number;
+  isEarlyDeparture?: boolean;
+  earlyDepartureMinutes?: number;
 }
 
 export interface AttendanceCorrection {

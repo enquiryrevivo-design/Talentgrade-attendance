@@ -50,17 +50,22 @@ import {
   UserRole,
   assertCurrencyAllowedForCompany,
   calculateLopMetrics,
+  cloneDefaultLocationSchedules,
   DEFAULT_PROMOTION_WORKFLOW_CONFIG,
   enforceCompanyCurrency,
+  evaluateAttendanceTimings,
   LOP_CALCULATION_BASIS_LABEL,
   normalizeCompaniesMap,
   normalizeCompanyId,
+  normalizeLocationSchedulesMap,
   normalizePromotionWorkflowConfig,
   resolveCompanyProfile,
   resolveConfiguredMonthlySalaryBasis,
+  resolveEmployeeScheduleForDate,
   roundCurrency2,
   validateLopInputs,
 } from '../types/hr';
+import { localDateTimeToUtcIso } from '../../shared/regularizationEngine';
 import {
   calculateCasualLeaveEligibilityDate,
   DEFAULT_LEAVE_POLICY,
@@ -97,7 +102,7 @@ export const LOCATION_PRESETS: Record<
     location: 'India',
     timezone: 'Asia/Kolkata',
     currency: 'INR',
-    workingDays: [1, 2, 3, 4, 5],
+    workingDays: [1, 2, 3, 4, 5, 6],
   },
   'Dubai, UAE': {
     location: 'Dubai, UAE',
@@ -107,31 +112,12 @@ export const LOCATION_PRESETS: Record<
   },
 };
 
-export function getEffectiveSchedule(emp: Employee, settings: CompanySettings) {
-  const companyId = normalizeCompanyId(emp.companyId);
-  const loc = emp.location || 'India';
-  const preset = LOCATION_PRESETS[loc] || LOCATION_PRESETS.India;
-  return {
-    companyId,
-    location: loc,
-    timezone: emp.timezone || preset.timezone,
-    currency: enforceCompanyCurrency(
-      companyId,
-      emp.currency || preset.currency || settings.currency || 'INR'
-    ),
-    officeStartTime: emp.officeStartTime || settings.officeStartTime || '09:30',
-    officeEndTime: emp.officeEndTime || settings.officeEndTime || '18:30',
-    gracePeriodMinutes:
-      typeof emp.gracePeriodMinutes === 'number' ? emp.gracePeriodMinutes : settings.gracePeriodMinutes ?? 15,
-    halfDayMinHours:
-      typeof emp.halfDayMinHours === 'number' ? emp.halfDayMinHours : settings.halfDayMinHours ?? 4,
-    fullDayMinHours:
-      typeof emp.fullDayMinHours === 'number' ? emp.fullDayMinHours : settings.fullDayMinHours ?? 8,
-    workingDays:
-      Array.isArray(emp.workingDays) && emp.workingDays.length > 0
-        ? emp.workingDays
-        : settings.workingDays || [1, 2, 3, 4, 5],
-  };
+export function getEffectiveSchedule(
+  emp: Employee,
+  settings?: CompanySettings | null,
+  dateStrOrDow?: string | number | Date | null
+) {
+  return resolveEmployeeScheduleForDate(emp, settings, dateStrOrDow);
 }
 
 export function getTodayInTimezone(timezone = 'Asia/Kolkata'): string {
@@ -314,6 +300,7 @@ export async function getCompanySettings(): Promise<CompanySettings | null> {
     return {
       ...raw,
       companies: normalizeCompaniesMap(raw),
+      locationSchedules: normalizeLocationSchedulesMap(raw),
       promotionWorkflowConfig: normalizePromotionWorkflowConfig(raw.promotionWorkflowConfig),
     };
   } catch (err) {
@@ -328,11 +315,13 @@ export async function saveCompanySettings(
   try {
     const existing = await getCompanySettings();
     const normalizedCompanies = normalizeCompaniesMap(settings);
+    const normalizedLocationSchedules = normalizeLocationSchedulesMap(settings);
     await setDoc(
       doc(db, 'companySettings', 'main'),
       cleanObject({
         ...settings,
         companies: normalizedCompanies,
+        locationSchedules: normalizedLocationSchedules,
         celebrationSettings: normalizeCelebrationSettings(settings.celebrationSettings),
         attendanceReminders: normalizeAttendanceReminderSettings(settings.attendanceReminders),
         promotionWorkflowConfig: normalizePromotionWorkflowConfig(settings.promotionWorkflowConfig),
@@ -434,6 +423,7 @@ export async function bootstrapCompanyAndAdmin(user: User): Promise<{
       halfDayMinHours: 4,
       fullDayMinHours: 8,
       workingDays: [1, 2, 3, 4, 5],
+      locationSchedules: cloneDefaultLocationSchedules(),
       holidays: [],
       defaultSickLeave: 12,
       defaultCasualLeave: 12,
@@ -468,7 +458,8 @@ export async function bootstrapCompanyAndAdmin(user: User): Promise<{
     !settings.celebrationSettings ||
     !settings.attendanceReminders ||
     !settings.promotionWorkflowConfig ||
-    !settings.companies
+    !settings.companies ||
+    !settings.locationSchedules
   ) {
     // Non-destructive upgrade: preserve all existing settings and add defaults if missing
     const upgraded: Omit<CompanySettings, 'updatedAt'> = {
@@ -476,6 +467,7 @@ export async function bootstrapCompanyAndAdmin(user: User): Promise<{
       companyName:
         settings.companyName === 'Meridian Internal Operations' ? 'TalentGrade' : settings.companyName,
       companies: normalizeCompaniesMap(settings),
+      locationSchedules: normalizeLocationSchedulesMap(settings),
       locations: settings.locations || ['India', 'Dubai, UAE'],
       supportedCurrencies: settings.supportedCurrencies || ['INR', 'AED'],
       currency: settings.currency === 'USD' ? 'INR' : settings.currency,
@@ -1658,13 +1650,14 @@ export async function punchIn(params: {
   lng: number;
   accuracy: number;
 }): Promise<AttendanceRecord> {
-  const schedule = getEffectiveSchedule(params.employee, params.settings);
-  const serverClock = await fetchServerTime(schedule.timezone);
+  const baseSchedule = getEffectiveSchedule(params.employee, params.settings);
+  const serverClock = await fetchServerTime(baseSchedule.timezone);
   const dateStr = serverClock.localDate;
+  const schedule = getEffectiveSchedule(params.employee, params.settings, dateStr);
   const recordId = `${params.employee.id}_${dateStr}`.replace(/[^a-zA-Z0-9_-]/g, '');
   const photoId = makeSafeId('photo_in');
 
-  // Compute late status using authoritative server clock in employee's configured timezone + employee schedule
+  // Compute late status using authoritative server clock in employee's configured timezone + day-aware schedule
   const [startH, startM] = schedule.officeStartTime.split(':').map(Number);
   const officeStartMinutes = startH * 60 + startM;
   const diffMinutes = serverClock.localMinutesOfDay - officeStartMinutes;
@@ -1702,9 +1695,13 @@ export async function punchIn(params: {
         punchInAccuracy: Number.isFinite(params.accuracy) ? Math.round(params.accuracy) : 0,
         punchInPhotoId: photoId,
         workingMinutes: 0,
+        scheduledEndTime: schedule.officeEndTime,
+        expectedMinutes: schedule.scheduledMinutes,
         status: (isLate ? 'Late' : 'Present') as AttendanceStatus,
         isLate,
         lateByMinutes,
+        isEarlyDeparture: false,
+        earlyDepartureMinutes: 0,
         updatedAt: serverTimestamp(),
       });
 
@@ -1751,8 +1748,8 @@ export async function punchOut(params: {
   lng: number;
   accuracy: number;
 }): Promise<AttendanceRecord> {
-  const schedule = getEffectiveSchedule(params.employee, params.settings);
-  const serverClock = await fetchServerTime(schedule.timezone);
+  const baseSchedule = getEffectiveSchedule(params.employee, params.settings);
+  const serverClock = await fetchServerTime(baseSchedule.timezone);
   const photoId = makeSafeId('photo_out');
 
   try {
@@ -1782,14 +1779,22 @@ export async function punchOut(params: {
         throw new Error('You have already punched out for this shift.');
       }
 
-      const inMs = new Date(prev.punchInTime || serverClock.iso).getTime();
-      const outMs = new Date(serverClock.iso).getTime();
-      const rawMinutes =
-        Number.isFinite(inMs) && Number.isFinite(outMs) ? Math.round((outMs - inMs) / 60000) : 0;
-      const workingMinutes = Math.max(0, Math.min(1440, Number.isFinite(rawMinutes) ? rawMinutes : 0));
-      const fullDayMin = (schedule.fullDayMinHours || 8) * 60;
+      const daySchedule = getEffectiveSchedule(
+        params.employee,
+        params.settings,
+        prev.date || serverClock.localDate
+      );
+      const timings = evaluateAttendanceTimings({
+        punchInIso: prev.punchInTime || serverClock.iso,
+        punchOutIso: serverClock.iso,
+        schedule: daySchedule,
+      });
 
-      let nextStatus: AttendanceStatus = prev.isLate ? 'Late' : 'Present';
+      const workingMinutes = Math.max(0, Math.min(1440, timings.workingMinutes));
+      const fullDayMin = Math.round((daySchedule.fullDayMinHours || 8) * 60);
+      const effectiveIsLate = Boolean(prev.isLate || timings.isLate);
+
+      let nextStatus: AttendanceStatus = effectiveIsLate ? 'Late' : 'Present';
       if (workingMinutes < fullDayMin) {
         nextStatus = 'Half Day';
       }
@@ -1805,6 +1810,10 @@ export async function punchOut(params: {
         punchOutAccuracy: safeAcc,
         punchOutPhotoId: photoId,
         workingMinutes,
+        scheduledEndTime: timings.scheduledEndTime,
+        expectedMinutes: timings.expectedMinutes,
+        isEarlyDeparture: timings.isEarlyDeparture,
+        earlyDepartureMinutes: timings.earlyDepartureMinutes,
         status: nextStatus,
         updatedAt: serverTimestamp(),
       });
@@ -1818,6 +1827,10 @@ export async function punchOut(params: {
         punchOutAccuracy: safeAcc,
         punchOutPhotoId: photoId,
         workingMinutes,
+        scheduledEndTime: timings.scheduledEndTime,
+        expectedMinutes: timings.expectedMinutes,
+        isEarlyDeparture: timings.isEarlyDeparture,
+        earlyDepartureMinutes: timings.earlyDepartureMinutes,
         status: nextStatus,
       };
     });
@@ -1975,6 +1988,7 @@ export async function fetchMediaAsset(assetId: string): Promise<MediaAsset | nul
 
 export async function editAttendanceDirectly(params: {
   employee: Employee;
+  settings?: CompanySettings | null;
   date: string;
   punchInHHmm: string;
   punchOutHHmm: string;
@@ -1983,18 +1997,51 @@ export async function editAttendanceDirectly(params: {
   actor: Employee;
 }): Promise<void> {
   const recordId = `${params.employee.id}_${params.date}`.replace(/[^a-zA-Z0-9_-]/g, '');
-  const punchInIso = params.punchInHHmm ? `${params.date}T${params.punchInHHmm}:00` : undefined;
-  const punchOutIso = params.punchOutHHmm ? `${params.date}T${params.punchOutHHmm}:00` : undefined;
+  const daySchedule = resolveEmployeeScheduleForDate(
+    params.employee,
+    params.settings || undefined,
+    params.date
+  );
+  const tz = daySchedule.timezone || params.employee.timezone || 'Asia/Kolkata';
 
-  let workingMinutes = 0;
-  if (punchInIso && punchOutIso) {
-    const diff = (new Date(punchOutIso).getTime() - new Date(punchInIso).getTime()) / 60000;
-    workingMinutes = Number.isFinite(diff) ? Math.max(0, Math.min(1440, Math.round(diff))) : 0;
-  }
+  const punchInIso = params.punchInHHmm
+    ? localDateTimeToUtcIso(params.date, params.punchInHHmm, tz)
+    : undefined;
+  const punchOutIso = params.punchOutHHmm
+    ? localDateTimeToUtcIso(params.date, params.punchOutHHmm, tz)
+    : undefined;
 
   try {
     const prevSnap = await getDoc(doc(db, 'attendanceRecords', recordId));
     const prev = prevSnap.exists() ? (prevSnap.data() as AttendanceRecord) : null;
+
+    const effectiveInIso = punchInIso || prev?.punchInTime;
+    const effectiveOutIso = punchOutIso || prev?.punchOutTime;
+    const timings = evaluateAttendanceTimings({
+      punchInHHmm: params.punchInHHmm || undefined,
+      punchOutHHmm: params.punchOutHHmm || undefined,
+      punchInIso: effectiveInIso,
+      punchOutIso: effectiveOutIso,
+      schedule: daySchedule,
+    });
+
+    const workedStatus =
+      params.status === 'Present' || params.status === 'Late' || params.status === 'Half Day';
+    const workingMinutes =
+      effectiveInIso && effectiveOutIso
+        ? Math.max(0, Math.min(1440, timings.workingMinutes))
+        : 0;
+    const isLate =
+      params.status === 'Late'
+        ? true
+        : params.status === 'Present'
+          ? false
+          : workedStatus
+            ? timings.isLate
+            : false;
+    const lateByMinutes = isLate ? Math.max(1, timings.lateByMinutes || prev?.lateByMinutes || 0) : 0;
+    const isEarlyDeparture = workedStatus ? timings.isEarlyDeparture : false;
+    const earlyDepartureMinutes = workedStatus ? timings.earlyDepartureMinutes : 0;
 
     await setDoc(
       doc(db, 'attendanceRecords', recordId),
@@ -2005,15 +2052,15 @@ export async function editAttendanceDirectly(params: {
         department: params.employee.department,
         managerUid: params.employee.managerUid,
         date: params.date,
-        timezone: params.employee.timezone || 'Asia/Kolkata',
-        punchInTime: punchInIso || prev?.punchInTime,
+        timezone: tz,
+        punchInTime: effectiveInIso,
         punchInLat: prev?.punchInLat,
         punchInLng: prev?.punchInLng,
         punchInAccuracy: prev?.punchInAccuracy,
         punchInPhotoId: prev?.punchInPhotoId,
         punchInPhotoExpired: prev?.punchInPhotoExpired,
         punchInPhotoExpiredAt: prev?.punchInPhotoExpiredAt,
-        punchOutTime: punchOutIso || prev?.punchOutTime,
+        punchOutTime: effectiveOutIso,
         punchOutLat: prev?.punchOutLat,
         punchOutLng: prev?.punchOutLng,
         punchOutAccuracy: prev?.punchOutAccuracy,
@@ -2021,9 +2068,13 @@ export async function editAttendanceDirectly(params: {
         punchOutPhotoExpired: prev?.punchOutPhotoExpired,
         punchOutPhotoExpiredAt: prev?.punchOutPhotoExpiredAt,
         workingMinutes,
+        scheduledEndTime: daySchedule.officeEndTime,
+        expectedMinutes: daySchedule.scheduledMinutes,
         status: params.status,
-        isLate: params.status === 'Late',
-        lateByMinutes: prev?.lateByMinutes || 0,
+        isLate,
+        lateByMinutes,
+        isEarlyDeparture,
+        earlyDepartureMinutes,
         notes: params.notes.slice(0, 500),
         createdAt: prev?.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -2040,9 +2091,11 @@ export async function editAttendanceDirectly(params: {
         : { status: 'None' },
       updatedValues: {
         status: params.status,
-        punchInTime: punchInIso || '',
-        punchOutTime: punchOutIso || '',
+        punchInTime: effectiveInIso || '',
+        punchOutTime: effectiveOutIso || '',
         workingMinutes,
+        isEarlyDeparture,
+        earlyDepartureMinutes,
       },
       summary: `Edited attendance for ${params.employee.fullName} on ${params.date} (${params.status})`,
     });
@@ -2127,16 +2180,33 @@ export async function reviewAttendanceCorrection(params: {
       }));
 
       if (params.decision === 'Approved') {
-        const punchInIso = `${corrData.date}T${corrData.requestedPunchIn}:00`;
-        const punchOutIso = `${corrData.date}T${corrData.requestedPunchOut}:00`;
-        const workingMinutes = Math.max(
-          0,
-          Math.min(1440, Math.round((new Date(punchOutIso).getTime() - new Date(punchInIso).getTime()) / 60000))
-        );
-        const fullDayMin = (params.settings.fullDayMinHours || 8) * 60;
-        const nextStatus: AttendanceStatus = workingMinutes >= fullDayMin ? 'Present' : 'Half Day';
-
         const prevRec = recSnap.exists() ? (recSnap.data() as AttendanceRecord) : null;
+        const daySchedule = resolveEmployeeScheduleForDate(
+          {
+            location: 'India',
+            timezone: prevRec?.timezone || corrData.timezone || 'Asia/Kolkata',
+          },
+          params.settings,
+          corrData.date
+        );
+        const punchInIso = localDateTimeToUtcIso(
+          corrData.date,
+          corrData.requestedPunchIn,
+          daySchedule.timezone
+        );
+        const punchOutIso = localDateTimeToUtcIso(
+          corrData.date,
+          corrData.requestedPunchOut,
+          daySchedule.timezone
+        );
+        const timings = evaluateAttendanceTimings({
+          punchInIso,
+          punchOutIso,
+          schedule: daySchedule,
+        });
+        const nextStatus: AttendanceStatus =
+          timings.status === 'Incomplete Attendance' ? 'Half Day' : timings.status;
+
         tx.set(
           recRef,
           cleanObject({
@@ -2146,7 +2216,7 @@ export async function reviewAttendanceCorrection(params: {
             department: corrData.department,
             managerUid: corrData.managerUid,
             date: corrData.date,
-            timezone: prevRec?.timezone || 'Asia/Kolkata',
+            timezone: daySchedule.timezone,
             punchInTime: punchInIso,
             punchInLat: prevRec?.punchInLat,
             punchInLng: prevRec?.punchInLng,
@@ -2161,10 +2231,14 @@ export async function reviewAttendanceCorrection(params: {
             punchOutPhotoId: prevRec?.punchOutPhotoId,
             punchOutPhotoExpired: prevRec?.punchOutPhotoExpired,
             punchOutPhotoExpiredAt: prevRec?.punchOutPhotoExpiredAt,
-            workingMinutes,
+            workingMinutes: timings.workingMinutes,
+            scheduledEndTime: timings.scheduledEndTime,
+            expectedMinutes: timings.expectedMinutes,
             status: nextStatus,
-            isLate: false,
-            lateByMinutes: 0,
+            isLate: timings.isLate,
+            lateByMinutes: timings.lateByMinutes,
+            isEarlyDeparture: timings.isEarlyDeparture,
+            earlyDepartureMinutes: timings.earlyDepartureMinutes,
             notes: `Correction approved: ${params.comment || corrData.reason}`.slice(0, 500),
             createdAt: prevRec?.createdAt || serverTimestamp(),
             updatedAt: serverTimestamp(),

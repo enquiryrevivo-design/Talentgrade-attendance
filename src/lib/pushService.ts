@@ -245,6 +245,7 @@ function buildEmployeeServerSnapshot(employee: Employee) {
   return {
     id: employee.id,
     uid: employee.uid,
+    companyId: employee.companyId || 'talentgrade',
     fullName: employee.fullName,
     role: employee.role,
     department: employee.department,
@@ -254,6 +255,8 @@ function buildEmployeeServerSnapshot(employee: Employee) {
     officeStartTime: employee.officeStartTime,
     officeEndTime: employee.officeEndTime,
     gracePeriodMinutes: employee.gracePeriodMinutes,
+    halfDayMinHours: employee.halfDayMinHours,
+    fullDayMinHours: employee.fullDayMinHours,
     workingDays: employee.workingDays,
     reminderPreferences: normalizeEmployeeReminderPreferences(employee.reminderPreferences),
   };
@@ -499,6 +502,7 @@ export async function syncReminderSnapshotToServer(params: {
           officeEndTime: params.settings.officeEndTime || '18:30',
           gracePeriodMinutes: params.settings.gracePeriodMinutes ?? 15,
           workingDays: params.settings.workingDays || [1, 2, 3, 4, 5],
+          locationSchedules: params.settings.locationSchedules,
           holidays: params.settings.holidays || [],
           attendanceReminders: normalizeAttendanceReminderSettings(
             params.settings.attendanceReminders

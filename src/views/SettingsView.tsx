@@ -9,13 +9,24 @@ import {
   CelebrationVisibilityScope,
   COMPANY_IDS,
   CompanyId,
+  CompanyLocationScheduleConfig,
   CompanyProfileConfig,
   CompanySettings,
+  computeWeeklyOffDays,
+  DAY_NAMES_FULL,
+  DAY_NAMES_SHORT,
+  DayScheduleOverride,
   DEFAULT_COMPANIES,
+  DEFAULT_INDIA_SATURDAY_OVERRIDE,
   DEFAULT_PROMOTION_WORKFLOW_CONFIG,
   Department,
+  formatHHmm12Hour,
+  getCompanyShortName,
+  getLocationScheduleConfig,
   HolidayItem,
+  makeLocationScheduleKey,
   normalizeCompaniesMap,
+  normalizeLocationSchedulesMap,
   normalizePromotionWorkflowConfig,
   WORKFLOW_STAGE_LABELS,
   WorkflowStageKey,
@@ -90,6 +101,9 @@ export function SettingsView() {
     talentgrade: '',
     mygrade: '',
   });
+  const [ruleCompanyId, setRuleCompanyId] = useState<CompanyId>('talentgrade');
+  const [ruleLocation, setRuleLocation] = useState<string>('India');
+  const [selectedOverrideDay, setSelectedOverrideDay] = useState<number>(6);
 
   const isSuperAdmin = employee?.role === 'super_admin';
 
@@ -141,6 +155,7 @@ export function SettingsView() {
         halfDayMinHours: settings.halfDayMinHours,
         fullDayMinHours: settings.fullDayMinHours,
         workingDays: settings.workingDays || [1, 2, 3, 4, 5],
+        locationSchedules: normalizeLocationSchedulesMap(settings),
         holidays: settings.holidays || [],
         defaultSickLeave: settings.defaultSickLeave,
         defaultCasualLeave: settings.defaultCasualLeave,
@@ -199,17 +214,21 @@ export function SettingsView() {
 
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 grid sm:grid-cols-4 gap-4 text-xs">
           <div>
-            <div className="text-zinc-500 dark:text-zinc-400">Location</div>
-            <div className="font-semibold text-zinc-950 dark:text-zinc-100 mt-0.5">{mySchedule.location}</div>
+            <div className="text-zinc-500 dark:text-zinc-400">Company &amp; Location</div>
+            <div className="font-semibold text-zinc-950 dark:text-zinc-100 mt-0.5">
+              {mySchedule.companyShortName} · {mySchedule.location}
+            </div>
           </div>
           <div>
             <div className="text-zinc-500 dark:text-zinc-400">Assigned Timezone</div>
             <div className="font-mono font-semibold text-zinc-950 dark:text-zinc-100 mt-0.5">{mySchedule.timezone}</div>
           </div>
           <div>
-            <div className="text-zinc-500 dark:text-zinc-400">Shift Timing</div>
+            <div className="text-zinc-500 dark:text-zinc-400">Today ({mySchedule.dayShortName})</div>
             <div className="font-mono tabular-nums font-semibold text-zinc-950 dark:text-zinc-100 mt-0.5">
-              {mySchedule.officeStartTime} – {mySchedule.officeEndTime}
+              {mySchedule.isWeeklyOff
+                ? 'Weekly Off'
+                : `${mySchedule.officeStartTime} – ${mySchedule.officeEndTime}`}
             </div>
           </div>
           <div>
@@ -588,15 +607,456 @@ export function SettingsView() {
       {tab === 'rules' && (
         <form
           onSubmit={handleSaveSettings}
-          className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 max-w-3xl space-y-5 text-xs"
+          className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 max-w-5xl space-y-6 text-xs"
         >
+          {/* COMPANY & OFFICE LOCATION WORKING SCHEDULES */}
+          {(() => {
+            const locationSchedulesMap = normalizeLocationSchedulesMap(form);
+            const selectableLocations =
+              ruleCompanyId === 'mygrade'
+                ? (form.locations || ['India']).filter((l) => l !== 'Dubai, UAE')
+                : form.locations || ['India', 'Dubai, UAE'];
+            const activeRuleLoc = selectableLocations.includes(ruleLocation)
+              ? ruleLocation
+              : selectableLocations[0] || 'India';
+            const activeScheduleKey = makeLocationScheduleKey(ruleCompanyId, activeRuleLoc);
+            const activeLocConfig = getLocationScheduleConfig(ruleCompanyId, activeRuleLoc, {
+              ...form,
+              locationSchedules: locationSchedulesMap,
+            });
+
+            const updateActiveLocConfig = (patch: Partial<CompanyLocationScheduleConfig>) => {
+              const nextWorkingDays = patch.workingDays
+                ? [...patch.workingDays].sort((a, b) => a - b)
+                : activeLocConfig.workingDays;
+              const nextConfig: CompanyLocationScheduleConfig = {
+                ...activeLocConfig,
+                ...patch,
+                key: activeScheduleKey,
+                companyId: ruleCompanyId,
+                location: activeRuleLoc,
+                workingDays: nextWorkingDays,
+                weeklyOffDays: computeWeeklyOffDays(nextWorkingDays),
+              };
+              setForm((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      locationSchedules: {
+                        ...normalizeLocationSchedulesMap(prev),
+                        [activeScheduleKey]: nextConfig,
+                      },
+                    }
+                  : prev
+              );
+            };
+
+            const toggleLocWorkingDay = (day: number) => {
+              const exists = activeLocConfig.workingDays.includes(day);
+              const next = exists
+                ? activeLocConfig.workingDays.filter((d) => d !== day)
+                : [...activeLocConfig.workingDays, day].sort((a, b) => a - b);
+              if (next.length === 0) return;
+              updateActiveLocConfig({ workingDays: next });
+            };
+
+            const currentDayOverride: DayScheduleOverride | undefined =
+              activeLocConfig.dayOverrides?.[String(selectedOverrideDay)];
+
+            const updateSelectedDayOverride = (nextOverride: DayScheduleOverride | null) => {
+              const nextMap: Record<string, DayScheduleOverride> = {
+                ...(activeLocConfig.dayOverrides || {}),
+              };
+              if (nextOverride === null) {
+                delete nextMap[String(selectedOverrideDay)];
+              } else {
+                nextMap[String(selectedOverrideDay)] = nextOverride;
+              }
+              updateActiveLocConfig({ dayOverrides: nextMap });
+            };
+
+            const summaryCards: Array<{ companyId: CompanyId; location: string }> = [
+              { companyId: 'talentgrade', location: 'India' },
+              { companyId: 'mygrade', location: 'India' },
+              { companyId: 'talentgrade', location: 'Dubai, UAE' },
+            ];
+
+            return (
+              <div className="space-y-4 pb-5 border-b border-zinc-200 dark:border-zinc-800">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-100">
+                      Company &amp; Office Location Working Schedules
+                    </h2>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Configure working days, weekly offs, daily hours, grace period, and day-specific rules (such as Saturday) per company and office location.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Company & Location Selector Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-medium text-zinc-500 mr-1">Company:</span>
+                    {COMPANY_IDS.map((cid) => (
+                      <button
+                        key={cid}
+                        type="button"
+                        onClick={() => {
+                          setRuleCompanyId(cid);
+                          if (cid === 'mygrade' && ruleLocation === 'Dubai, UAE') {
+                            setRuleLocation('India');
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                          ruleCompanyId === cid
+                            ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
+                            : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300'
+                        }`}
+                      >
+                        {normalizedCompanies[cid].legalName}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-medium text-zinc-500 mr-1">Office Location:</span>
+                    {selectableLocations.map((loc) => (
+                      <button
+                        key={loc}
+                        type="button"
+                        onClick={() => setRuleLocation(loc)}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+                          activeRuleLoc === loc
+                            ? 'border-[#B5121B] bg-[#B5121B] text-white'
+                            : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300'
+                        }`}
+                      >
+                        {loc}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Selected Company + Location Rule Editor */}
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-4 bg-zinc-50/50 dark:bg-zinc-950/40">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <CompanyBadge companyId={ruleCompanyId} showLegalName />
+                      <span className="text-zinc-400">·</span>
+                      <span className="font-semibold text-zinc-950 dark:text-zinc-100">{activeRuleLoc}</span>
+                      <span className="font-mono text-[11px] text-zinc-500">
+                        ({activeLocConfig.timezone} · {activeLocConfig.currency})
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-zinc-500">
+                      Weekly Off:{' '}
+                      <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+                        {activeLocConfig.weeklyOffDays.length > 0
+                          ? activeLocConfig.weeklyOffDays.map((d) => DAY_NAMES_FULL[d]).join(', ')
+                          : 'None'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-5 gap-3">
+                    <div>
+                      <label className="block font-medium mb-1">Standard Start Time</label>
+                      <input
+                        type="time"
+                        value={activeLocConfig.officeStartTime}
+                        onChange={(e) => updateActiveLocConfig({ officeStartTime: e.target.value })}
+                        className="w-full min-h-[38px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium mb-1">Standard End Time</label>
+                      <input
+                        type="time"
+                        value={activeLocConfig.officeEndTime}
+                        onChange={(e) => updateActiveLocConfig({ officeEndTime: e.target.value })}
+                        className="w-full min-h-[38px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium mb-1">Grace Period (min)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={180}
+                        value={activeLocConfig.gracePeriodMinutes}
+                        onChange={(e) => {
+                          const v = e.target.value === '' ? 0 : Number(e.target.value);
+                          updateActiveLocConfig({
+                            gracePeriodMinutes: Number.isFinite(v) ? Math.max(0, Math.min(180, v)) : 0,
+                          });
+                        }}
+                        className="w-full min-h-[38px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium mb-1">Half-Day Min (h)</label>
+                      <input
+                        type="number"
+                        min={0.5}
+                        max={12}
+                        step="0.25"
+                        value={activeLocConfig.halfDayMinHours}
+                        onChange={(e) => {
+                          const v = e.target.value === '' ? 0.5 : Number(e.target.value);
+                          updateActiveLocConfig({
+                            halfDayMinHours: Number.isFinite(v) ? Math.max(0.5, Math.min(12, v)) : 4,
+                          });
+                        }}
+                        className="w-full min-h-[38px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium mb-1">Full-Day Min (h)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={16}
+                        step="0.25"
+                        value={activeLocConfig.fullDayMinHours}
+                        onChange={(e) => {
+                          const v = e.target.value === '' ? 1 : Number(e.target.value);
+                          updateActiveLocConfig({
+                            fullDayMinHours: Number.isFinite(v) ? Math.max(1, Math.min(16, v)) : 8,
+                          });
+                        }}
+                        className="w-full min-h-[38px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="block font-medium">Working Days (unselected days are Weekly Offs)</label>
+                    <div className="flex flex-wrap gap-2">
+                      {WEEKDAYS.map((w) => {
+                        const active = activeLocConfig.workingDays.includes(w.day);
+                        const hasOverride = Boolean(activeLocConfig.dayOverrides?.[String(w.day)]?.enabled);
+                        return (
+                          <button
+                            type="button"
+                            key={w.day}
+                            onClick={() => toggleLocWorkingDay(w.day)}
+                            className={`min-h-[36px] px-3.5 rounded-lg border font-medium inline-flex items-center gap-1.5 ${
+                              active
+                                ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
+                                : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-500'
+                            }`}
+                          >
+                            <span>{w.label}</span>
+                            {active && hasOverride && (
+                              <span className="text-[10px] opacity-80 font-mono">*</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Per-Day Schedule Override Editor (e.g. Saturday 09:30 AM - 04:00 PM) */}
+                  <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-semibold text-zinc-950 dark:text-zinc-100">
+                          Day-Specific Working Hours Override
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          Set distinct start/end times for specific working days (e.g., Saturday 09:30 AM – 04:00 PM for India).
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={selectedOverrideDay}
+                          onChange={(e) => setSelectedOverrideDay(Number(e.target.value))}
+                          className="min-h-[34px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-medium"
+                        >
+                          {WEEKDAYS.map((w) => (
+                            <option key={w.day} value={w.day}>
+                              {DAY_NAMES_FULL[w.day]}
+                              {activeLocConfig.dayOverrides?.[String(w.day)]?.enabled ? ' (Custom)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                        {activeRuleLoc === 'India' && selectedOverrideDay === 6 && (
+                          <button
+                            type="button"
+                            onClick={() => updateSelectedDayOverride({ ...DEFAULT_INDIA_SATURDAY_OVERRIDE })}
+                            className="min-h-[34px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                          >
+                            Reset Sat Default
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {!activeLocConfig.workingDays.includes(selectedOverrideDay) ? (
+                      <p className="text-[11px] text-zinc-500 italic">
+                        {DAY_NAMES_FULL[selectedOverrideDay]} is currently marked as a Weekly Off for{' '}
+                        {getCompanyShortName(ruleCompanyId)} ({activeRuleLoc}). Enable it in Working Days above to set custom hours.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        <label className="flex items-center justify-between gap-2 cursor-pointer">
+                          <span className="font-medium">
+                            Enable custom working hours for {DAY_NAMES_FULL[selectedOverrideDay]}
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(currentDayOverride?.enabled)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                updateSelectedDayOverride(
+                                  currentDayOverride
+                                    ? { ...currentDayOverride, enabled: true }
+                                    : selectedOverrideDay === 6 && activeRuleLoc === 'India'
+                                      ? { ...DEFAULT_INDIA_SATURDAY_OVERRIDE }
+                                      : {
+                                          enabled: true,
+                                          startTime: activeLocConfig.officeStartTime,
+                                          endTime: activeLocConfig.officeEndTime,
+                                        }
+                                );
+                              } else {
+                                updateSelectedDayOverride(null);
+                              }
+                            }}
+                            className="w-4 h-4 accent-[#B5121B]"
+                          />
+                        </label>
+
+                        {currentDayOverride?.enabled && (
+                          <div className="grid sm:grid-cols-4 gap-3 pt-1">
+                            <div>
+                              <label className="block font-medium mb-1">
+                                {DAY_NAMES_SHORT[selectedOverrideDay]} Start Time
+                              </label>
+                              <input
+                                type="time"
+                                value={currentDayOverride.startTime}
+                                onChange={(e) =>
+                                  updateSelectedDayOverride({
+                                    ...currentDayOverride,
+                                    startTime: e.target.value,
+                                  })
+                                }
+                                className="w-full min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-medium mb-1">
+                                {DAY_NAMES_SHORT[selectedOverrideDay]} End Time
+                              </label>
+                              <input
+                                type="time"
+                                value={currentDayOverride.endTime}
+                                onChange={(e) =>
+                                  updateSelectedDayOverride({
+                                    ...currentDayOverride,
+                                    endTime: e.target.value,
+                                  })
+                                }
+                                className="w-full min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-medium mb-1">Full-Day Min (h)</label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={16}
+                                step="0.25"
+                                value={currentDayOverride.fullDayMinHours ?? 5.5}
+                                onChange={(e) => {
+                                  const v = e.target.value === '' ? undefined : Number(e.target.value);
+                                  updateSelectedDayOverride({
+                                    ...currentDayOverride,
+                                    fullDayMinHours:
+                                      v !== undefined && Number.isFinite(v)
+                                        ? Math.max(1, Math.min(16, v))
+                                        : undefined,
+                                  });
+                                }}
+                                className="w-full min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-medium mb-1">Half-Day Min (h)</label>
+                              <input
+                                type="number"
+                                min={0.5}
+                                max={12}
+                                step="0.25"
+                                value={currentDayOverride.halfDayMinHours ?? 3.25}
+                                onChange={(e) => {
+                                  const v = e.target.value === '' ? undefined : Number(e.target.value);
+                                  updateSelectedDayOverride({
+                                    ...currentDayOverride,
+                                    halfDayMinHours:
+                                      v !== undefined && Number.isFinite(v)
+                                        ? Math.max(0.5, Math.min(12, v))
+                                        : undefined,
+                                  });
+                                }}
+                                className="w-full min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Live Schedule Summary Across All Entities & Offices */}
+                <div className="grid md:grid-cols-3 gap-3">
+                  {summaryCards.map((item) => {
+                    const cfg = getLocationScheduleConfig(item.companyId, item.location, {
+                      ...form,
+                      locationSchedules: locationSchedulesMap,
+                    });
+                    const satOverride = cfg.workingDays.includes(6) ? cfg.dayOverrides?.['6'] : undefined;
+                    return (
+                      <div
+                        key={cfg.key}
+                        className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <CompanyBadge companyId={item.companyId} />
+                          <span className="font-mono text-[11px] text-zinc-500">{item.location}</span>
+                        </div>
+                        <div className="text-[11px] text-zinc-700 dark:text-zinc-300 font-mono pt-1">
+                          Mon–Fri: {formatHHmm12Hour(cfg.officeStartTime)} – {formatHHmm12Hour(cfg.officeEndTime)}
+                        </div>
+                        <div className="text-[11px] text-zinc-700 dark:text-zinc-300 font-mono">
+                          Sat:{' '}
+                          {!cfg.workingDays.includes(6)
+                            ? 'Weekly Off'
+                            : satOverride?.enabled
+                              ? `${formatHHmm12Hour(satOverride.startTime)} – ${formatHHmm12Hour(satOverride.endTime)}`
+                              : `${formatHHmm12Hour(cfg.officeStartTime)} – ${formatHHmm12Hour(cfg.officeEndTime)}`}
+                        </div>
+                        <div className="text-[11px] text-zinc-500 font-mono">
+                          Weekly Off: {cfg.weeklyOffDays.map((d) => DAY_NAMES_SHORT[d]).join(', ') || 'None'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
           <p className="text-zinc-500 dark:text-zinc-400">
-            These defaults apply across TalentGrade unless overridden individually inside an employee&apos;s profile.
+            Global fallback defaults (used when an office branch has no specific schedule above or when overridden per employee):
           </p>
 
           <div className="grid sm:grid-cols-3 gap-4">
             <div>
-              <label className="block font-medium mb-1">Default Office Start Time</label>
+              <label className="block font-medium mb-1">Global Fallback Start Time</label>
               <input
                 type="time"
                 value={form.officeStartTime}
@@ -605,7 +1065,7 @@ export function SettingsView() {
               />
             </div>
             <div>
-              <label className="block font-medium mb-1">Default Office End Time</label>
+              <label className="block font-medium mb-1">Global Fallback End Time</label>
               <input
                 type="time"
                 value={form.officeEndTime}
@@ -614,7 +1074,7 @@ export function SettingsView() {
               />
             </div>
             <div>
-              <label className="block font-medium mb-1">Grace Period (minutes)</label>
+              <label className="block font-medium mb-1">Fallback Grace Period (minutes)</label>
               <input
                 type="number"
                 min={0}
@@ -706,7 +1166,7 @@ export function SettingsView() {
           </div>
 
           <div className="space-y-2">
-            <label className="block font-medium">Default Weekly Working Days</label>
+            <label className="block font-medium">Global Fallback Weekly Working Days</label>
             <div className="flex flex-wrap gap-2">
               {WEEKDAYS.map((w) => {
                 const active = form.workingDays.includes(w.day);

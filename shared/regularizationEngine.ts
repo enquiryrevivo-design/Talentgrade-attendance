@@ -306,9 +306,11 @@ export function validateRegularizationPayload(
 export interface RegularizationScheduleRule {
   timezone: string;
   officeStartTime: string; // HH:mm
+  officeEndTime?: string; // HH:mm
   gracePeriodMinutes: number;
   halfDayMinHours: number;
   fullDayMinHours: number;
+  scheduledMinutes?: number;
 }
 
 export interface ComputeRegularizationMetricsInput {
@@ -328,8 +330,12 @@ export interface ComputedRegularizationMetrics {
   punchInHHmm: string;
   punchOutHHmm: string;
   workingMinutes: number;
+  scheduledEndTime: string;
+  expectedMinutes: number;
   isLate: boolean;
   lateByMinutes: number;
+  isEarlyDeparture: boolean;
+  earlyDepartureMinutes: number;
   status: RegularizedAttendanceStatus;
 }
 
@@ -358,19 +364,40 @@ export function computeRegularizedAttendanceMetrics(
   const punchInHHmm = punchInTime ? utcIsoToLocalHHmm(punchInTime, safeTz) : '';
   const punchOutHHmm = punchOutTime ? utcIsoToLocalHHmm(punchOutTime, safeTz) : '';
 
+  const startHHmm = isValidHHmm(input.schedule.officeStartTime)
+    ? input.schedule.officeStartTime
+    : '09:30';
+  const endHHmm = isValidHHmm(input.schedule.officeEndTime || '')
+    ? input.schedule.officeEndTime!
+    : '18:30';
+  const officeStartMinutes = hhmmToMinutes(startHHmm);
+  const officeEndMinutes = hhmmToMinutes(endHHmm);
+  const derivedScheduledMinutes =
+    officeEndMinutes > officeStartMinutes ? officeEndMinutes - officeStartMinutes : 0;
+  const expectedMinutes =
+    typeof input.schedule.scheduledMinutes === 'number' && input.schedule.scheduledMinutes >= 0
+      ? Math.round(input.schedule.scheduledMinutes)
+      : derivedScheduledMinutes;
+
   let isLate = false;
   let lateByMinutes = 0;
 
   if (punchInHHmm && isValidHHmm(punchInHHmm)) {
-    const startHHmm = isValidHHmm(input.schedule.officeStartTime)
-      ? input.schedule.officeStartTime
-      : '09:30';
-    const officeStartMinutes = hhmmToMinutes(startHHmm);
     const punchInMinutes = hhmmToMinutes(punchInHHmm);
     const diff = punchInMinutes - officeStartMinutes;
     const grace = Math.max(0, Number(input.schedule.gracePeriodMinutes || 0));
     isLate = diff > grace;
     lateByMinutes = isLate ? Math.max(1, diff) : 0;
+  }
+
+  let isEarlyDeparture = false;
+  let earlyDepartureMinutes = 0;
+  if (punchOutHHmm && isValidHHmm(punchOutHHmm) && officeEndMinutes > 0) {
+    const punchOutMinutes = hhmmToMinutes(punchOutHHmm);
+    if (punchOutMinutes < officeEndMinutes) {
+      isEarlyDeparture = true;
+      earlyDepartureMinutes = officeEndMinutes - punchOutMinutes;
+    }
   }
 
   let workingMinutes = 0;
@@ -380,7 +407,14 @@ export function computeRegularizedAttendanceMetrics(
     const inMs = new Date(punchInTime).getTime();
     const outMs = new Date(punchOutTime).getTime();
     workingMinutes = Math.max(0, Math.min(1440, Math.round((outMs - inMs) / 60000)));
-    const fullDayMin = Math.max(1, Number(input.schedule.fullDayMinHours || 8)) * 60;
+    const configuredFullDayHours = Math.max(1, Number(input.schedule.fullDayMinHours || 8));
+    // Protect shorter scheduled days (e.g., Saturday 09:30-16:00 = 390m) if unscaled fullDayMinHours was passed
+    const scheduledHours = expectedMinutes > 0 ? expectedMinutes / 60 : configuredFullDayHours;
+    const effectiveFullDayHours =
+      expectedMinutes > 0 && scheduledHours < configuredFullDayHours
+        ? Math.max(1, Number((scheduledHours - Math.max(0.5, 9 - configuredFullDayHours)).toFixed(2)))
+        : configuredFullDayHours;
+    const fullDayMin = Math.round(effectiveFullDayHours * 60);
     if (workingMinutes < fullDayMin) {
       status = 'Half Day';
     } else {
@@ -398,8 +432,12 @@ export function computeRegularizedAttendanceMetrics(
     punchInHHmm,
     punchOutHHmm,
     workingMinutes,
+    scheduledEndTime: endHHmm,
+    expectedMinutes,
     isLate,
     lateByMinutes,
+    isEarlyDeparture,
+    earlyDepartureMinutes,
     status,
   };
 }

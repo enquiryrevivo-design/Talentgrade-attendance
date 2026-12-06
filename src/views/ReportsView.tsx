@@ -12,6 +12,7 @@ import {
   LeaveApplication,
   normalizeCompanyId,
   PayrollRecord,
+  resolveEmployeeScheduleForDate,
 } from '../types/hr';
 import { CompanyBadge } from '../components/CompanyBadge';
 import { WorkingHoursAnalytics } from '../components/WorkingHoursAnalytics';
@@ -137,18 +138,42 @@ export function ReportsView() {
     return true;
   });
 
-  const absentEmployeesOnDate = deptEmployees.filter(
-    (e) =>
-      e.status === 'Active' &&
-      !attendance.some((a) => a.employeeId === e.id && a.date === dateFilter)
-  );
+  const isDateHoliday = Boolean(settings.holidays?.some((h) => h.date === dateFilter));
+  const absentEmployeesOnDate = isDateHoliday
+    ? []
+    : deptEmployees.filter((e) => {
+        if (e.status !== 'Active') return false;
+        if (e.joiningDate && e.joiningDate > dateFilter) return false;
+        const daySchedule = resolveEmployeeScheduleForDate(e, settings, dateFilter);
+        if (!daySchedule.isWorkingDay) return false;
+        return !attendance.some((a) => a.employeeId === e.id && a.date === dateFilter);
+      });
+
+  const [mYr, mMo] = monthFilter.split('-').map(Number);
+  const daysInSelectedMonth = mYr && mMo ? new Date(Date.UTC(mYr, mMo, 0)).getUTCDate() : 30;
+  const holidayDateSet = new Set((settings.holidays || []).map((h) => h.date));
 
   const employeeMonthlySummary = deptEmployees.map((e) => {
     const recs = attendance.filter((a) => a.employeeId === e.id && a.date.startsWith(monthFilter));
+    let scheduledDays = 0;
+    let expectedMinutes = 0;
+    for (let d = 1; d <= daysInSelectedMonth; d++) {
+      const dateKey = `${monthFilter}-${String(d).padStart(2, '0')}`;
+      if (holidayDateSet.has(dateKey)) continue;
+      if (e.joiningDate && e.joiningDate > dateKey) continue;
+      const daySched = resolveEmployeeScheduleForDate(e, settings, dateKey);
+      if (daySched.isWorkingDay) {
+        scheduledDays += 1;
+        expectedMinutes += daySched.scheduledMinutes;
+      }
+    }
     return {
       employee: e,
+      scheduledDays,
+      expectedMinutes,
       present: recs.filter((r) => r.status === 'Present' || r.status === 'Late').length,
       late: recs.filter((r) => r.isLate).length,
+      earlyOut: recs.filter((r) => Boolean(r.isEarlyDeparture) && (r.earlyDepartureMinutes ?? 0) > 0).length,
       halfDay: recs.filter((r) => r.status === 'Half Day').length,
       leave: recs.filter((r) => r.status === 'Leave').length,
       totalMinutes: recs.reduce((s, r) => s + (r.workingMinutes || 0), 0),
@@ -197,24 +222,53 @@ export function ReportsView() {
       } else if (attReportType === 'employee') {
         exportToCsv(
           `employee_attendance_summary_${monthFilter}.csv`,
-          ['Employee Code', 'Name', 'Company', 'Location', 'Department', 'Present Days', 'Late Count', 'Half Days', 'Leave Days', 'Working Hours'],
+          [
+            'Employee Code',
+            'Name',
+            'Company',
+            'Location',
+            'Department',
+            'Scheduled Working Days',
+            'Present Days',
+            'Late Count',
+            'Early Departures',
+            'Half Days',
+            'Leave Days',
+            'Expected Hours',
+            'Working Hours',
+          ],
           employeeMonthlySummary.map((s) => [
             s.employee.employeeCode,
             s.employee.fullName,
             getCompanyShortName(s.employee.companyId),
             s.employee.location || 'India',
             s.employee.department,
+            s.scheduledDays,
             s.present,
             s.late,
+            s.earlyOut,
             s.halfDay,
             s.leave,
+            formatDurationMinutes(s.expectedMinutes),
             formatDurationMinutes(s.totalMinutes),
           ])
         );
       } else {
         exportToCsv(
           `attendance_${attReportType}_${attReportType === 'daily' ? dateFilter : monthFilter}.csv`,
-          ['Date', 'Employee', 'Company', 'Department', 'Timezone', 'Punch In', 'Punch Out', 'Duration', 'Status', 'Late By (min)'],
+          [
+            'Date',
+            'Employee',
+            'Company',
+            'Department',
+            'Timezone',
+            'Punch In',
+            'Punch Out',
+            'Duration',
+            'Status',
+            'Late By (min)',
+            'Early Departure (min)',
+          ],
           filteredAtt.map((r) => [
             r.date,
             r.employeeName,
@@ -226,6 +280,7 @@ export function ReportsView() {
             formatDurationMinutes(r.workingMinutes),
             r.status,
             r.lateByMinutes,
+            r.isEarlyDeparture ? (r.earlyDepartureMinutes ?? 0) : 0,
           ])
         );
       }
@@ -524,11 +579,12 @@ export function ReportsView() {
                     <th className="py-3 px-4">Company</th>
                     <th className="py-3 px-4">Location</th>
                     <th className="py-3 px-4">Department</th>
+                    <th className="py-3 px-4 text-right">Sched. Days</th>
                     <th className="py-3 px-4 text-right">Present</th>
-                    <th className="py-3 px-4 text-right">Late</th>
+                    <th className="py-3 px-4 text-right">Late / Early</th>
                     <th className="py-3 px-4 text-right">Half Day</th>
                     <th className="py-3 px-4 text-right">Leave</th>
-                    <th className="py-3 px-4 text-right">Working Hours</th>
+                    <th className="py-3 px-4 text-right">Worked / Expected</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -540,12 +596,16 @@ export function ReportsView() {
                       <td className="py-3 px-4 whitespace-nowrap"><CompanyBadge companyId={row.employee.companyId} /></td>
                       <td className="py-3 px-4">{row.employee.location || 'India'}</td>
                       <td className="py-3 px-4">{row.employee.department}</td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums">{row.scheduledDays}</td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums">{row.present}</td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums">{row.late}</td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums">
+                        {row.late} / {row.earlyOut}
+                      </td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums">{row.halfDay}</td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums">{row.leave}</td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums">
                         {formatDurationMinutes(row.totalMinutes)}
+                        <span className="text-zinc-400"> / {formatDurationMinutes(row.expectedMinutes)}</span>
                       </td>
                     </tr>
                   ))}
@@ -583,8 +643,22 @@ export function ReportsView() {
                           <CompanyBadge companyId={employeeCompanyMap[r.employeeId]} />
                         </td>
                         <td className="py-3 px-4">{r.department}</td>
-                        <td className="py-3 px-4 font-mono">{formatTimeDisplay(r.punchInTime, r.timezone || 'Asia/Kolkata')}</td>
-                        <td className="py-3 px-4 font-mono">{formatTimeDisplay(r.punchOutTime, r.timezone || 'Asia/Kolkata')}</td>
+                        <td className="py-3 px-4 font-mono">
+                          {formatTimeDisplay(r.punchInTime, r.timezone || 'Asia/Kolkata')}
+                          {r.isLate && r.lateByMinutes > 0 && (
+                            <span className="ml-1 text-[10px] text-[#B5121B] dark:text-red-400">
+                              (+{r.lateByMinutes}m)
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 font-mono">
+                          {formatTimeDisplay(r.punchOutTime, r.timezone || 'Asia/Kolkata')}
+                          {r.isEarlyDeparture && (r.earlyDepartureMinutes ?? 0) > 0 && (
+                            <span className="ml-1 text-[10px] text-amber-600 dark:text-amber-400">
+                              (-{r.earlyDepartureMinutes}m)
+                            </span>
+                          )}
+                        </td>
                         <td className="py-3 px-4 text-right font-mono">
                           {formatDurationMinutes(r.workingMinutes)}
                         </td>

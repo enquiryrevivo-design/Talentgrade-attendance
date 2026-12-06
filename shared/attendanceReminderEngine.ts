@@ -1,3 +1,9 @@
+import type { CompanyId } from './companyConfig.js';
+import {
+  resolveEmployeeScheduleForDate,
+  type CompanyLocationScheduleConfig,
+} from './workingHoursSchedule.js';
+
 export type ReminderType =
   | 'punch_in'
   | 'missed_punch_in'
@@ -80,6 +86,7 @@ export interface AttendanceReminderLog {
 export interface ReminderEmployeeSnapshot {
   id: string;
   uid: string;
+  companyId?: CompanyId | string;
   fullName: string;
   role: 'super_admin' | 'team_leader' | 'employee';
   department: string;
@@ -89,6 +96,8 @@ export interface ReminderEmployeeSnapshot {
   officeStartTime?: string;
   officeEndTime?: string;
   gracePeriodMinutes?: number;
+  halfDayMinHours?: number;
+  fullDayMinHours?: number;
   workingDays?: number[];
   reminderPreferences?: EmployeeReminderPreferences;
 }
@@ -99,6 +108,7 @@ export interface ReminderCompanySnapshot {
   officeEndTime: string;
   gracePeriodMinutes: number;
   workingDays: number[];
+  locationSchedules?: Record<string, Partial<CompanyLocationScheduleConfig>>;
   holidays?: Array<{ date: string; name: string }>;
   attendanceReminders?: AttendanceReminderSettings;
 }
@@ -336,7 +346,8 @@ export function evaluateDueRemindersForEmployee(params: {
   if (employee.status !== 'Active' || !employee.uid) return [];
   if (activeSubscriptionCount <= 0) return [];
 
-  const empLoc = employee.location || 'India';
+  const provisionalSchedule = resolveEmployeeScheduleForDate(employee, company, now);
+  const empLoc = provisionalSchedule.location || employee.location || 'India';
   if (settings.targetDepartments.length > 0 && !settings.targetDepartments.includes(employee.department)) {
     return [];
   }
@@ -350,15 +361,11 @@ export function evaluateDueRemindersForEmployee(params: {
   const empPrefs = normalizeEmployeeReminderPreferences(employee.reminderPreferences);
   if (!empPrefs.pushEnabled) return [];
 
-  const tz = resolveSafeReminderTimezone(employee.timezone, empLoc);
-  const { localDate, localMinutesOfDay, dayOfWeek } = resolveEmployeeTimezoneParts(now, tz);
+  const tz = resolveSafeReminderTimezone(employee.timezone || provisionalSchedule.timezone, empLoc);
+  const { localDate, localMinutesOfDay } = resolveEmployeeTimezoneParts(now, tz);
+  const daySchedule = resolveEmployeeScheduleForDate(employee, company, localDate);
 
-  const effectiveWorkingDays =
-    Array.isArray(employee.workingDays) && employee.workingDays.length > 0
-      ? employee.workingDays
-      : company.workingDays || [1, 2, 3, 4, 5];
-
-  if (!effectiveWorkingDays.includes(dayOfWeek)) {
+  if (!daySchedule.isWorkingDay) {
     return [];
   }
 
@@ -401,15 +408,12 @@ export function evaluateDueRemindersForEmployee(params: {
   const hasSentOrAttemptedType = (type: ReminderType) =>
     logsToday.some((l) => l.reminderType === type);
 
-  const effectiveStartStr = employee.officeStartTime || company.officeStartTime || '09:30';
-  const effectiveEndStr = employee.officeEndTime || company.officeEndTime || '18:30';
+  const effectiveStartStr = daySchedule.officeStartTime || '09:30';
+  const effectiveEndStr = daySchedule.officeEndTime || '18:30';
   const startMinutes = parseHHmmMinutes(effectiveStartStr, 9 * 60 + 30);
   const endMinutesRaw = parseHHmmMinutes(effectiveEndStr, 18 * 60 + 30);
   const endMinutes = endMinutesRaw > startMinutes ? endMinutesRaw : startMinutes + 8 * 60;
-  const graceMinutes =
-    typeof employee.gracePeriodMinutes === 'number'
-      ? employee.gracePeriodMinutes
-      : company.gracePeriodMinutes ?? 15;
+  const graceMinutes = daySchedule.gracePeriodMinutes ?? 15;
 
   const firstName = employee.fullName.trim().split(/\s+/)[0] || employee.fullName;
   const due: DueReminderCandidate[] = [];

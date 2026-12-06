@@ -21,6 +21,7 @@
         "halfDayMinHours": { "type": "number" },
         "fullDayMinHours": { "type": "number" },
         "workingDays": { "type": "array" },
+        "locationSchedules": { "type": "object" },
         "holidays": { "type": "array" },
         "defaultSickLeave": { "type": "number" },
         "defaultCasualLeave": { "type": "number" },
@@ -200,12 +201,16 @@
         "punchOutPhotoExpired": { "type": "boolean" },
         "punchOutPhotoExpiredAt": { "type": "string", "maxLength": 40 },
         "workingMinutes": { "type": "number" },
+        "scheduledEndTime": { "type": "string", "maxLength": 5 },
+        "expectedMinutes": { "type": "number" },
         "status": {
           "type": "string",
           "enum": ["Present", "Late", "Half Day", "Absent", "Leave", "Incomplete Attendance", "Holiday", "Weekly Off"]
         },
         "isLate": { "type": "boolean" },
         "lateByMinutes": { "type": "number" },
+        "isEarlyDeparture": { "type": "boolean" },
+        "earlyDepartureMinutes": { "type": "number" },
         "notes": { "type": "string", "maxLength": 500 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

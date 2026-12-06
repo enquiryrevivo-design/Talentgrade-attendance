@@ -17,6 +17,10 @@ import {
   resolveSafeReminderTimezone,
   resolveEmployeeTimezoneParts,
 } from '../shared/attendanceReminderEngine.js';
+import {
+  cloneDefaultLocationSchedules,
+  normalizeLocationSchedulesMap,
+} from '../shared/workingHoursSchedule.js';
 
 export interface VapidKeyPair {
   publicKey: string;
@@ -46,6 +50,7 @@ const DEFAULT_STATE: PersistedReminderState = {
     officeEndTime: '18:30',
     gracePeriodMinutes: 15,
     workingDays: [1, 2, 3, 4, 5],
+    locationSchedules: cloneDefaultLocationSchedules(),
     holidays: [],
     attendanceReminders: { ...DEFAULT_ATTENDANCE_REMINDER_SETTINGS },
   },
@@ -364,9 +369,17 @@ export class SmartAttendanceReminderService {
     approvedLeaves?: ReminderLeaveSnapshot[];
   }) {
     if (params.callerIsAdmin && params.company) {
-      this.state.company = {
+      const mergedCompany = {
         ...this.state.company,
         ...params.company,
+      };
+      this.state.company = {
+        ...mergedCompany,
+        locationSchedules: normalizeLocationSchedulesMap({
+          ...mergedCompany,
+          locationSchedules:
+            params.company.locationSchedules ?? this.state.company.locationSchedules,
+        }),
         attendanceReminders: normalizeAttendanceReminderSettings(
           params.company.attendanceReminders ?? this.state.company.attendanceReminders
         ),

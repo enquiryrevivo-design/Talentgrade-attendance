@@ -241,12 +241,13 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
     const defaultDate = yesterdayStr;
     setRegDate(defaultDate);
     setRegType('missed_punch_in');
+    const daySched = employee && settings ? getEffectiveSchedule(employee, settings, defaultDate) : mySchedule;
     const existing = records.find((r) => r.employeeId === employee?.id && r.date === defaultDate);
-    const tz = existing?.timezone || mySchedule?.timezone || 'Asia/Kolkata';
+    const tz = existing?.timezone || daySched?.timezone || 'Asia/Kolkata';
     setRegIn(
       existing?.punchInTime
-        ? toHHmmInTimezone(existing.punchInTime, tz, mySchedule?.officeStartTime || '09:30')
-        : mySchedule?.officeStartTime || '09:30'
+        ? toHHmmInTimezone(existing.punchInTime, tz, daySched?.officeStartTime || '09:30')
+        : daySched?.officeStartTime || '09:30'
     );
     setRegOut(
       existing?.punchOutTime ? toHHmmInTimezone(existing.punchOutTime, tz, '') : ''
@@ -259,23 +260,26 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
   const handleRegDateOrTypeChange = (nextDate: string, nextType: RegularizationRequestType) => {
     setRegDate(nextDate);
     setRegType(nextType);
+    const daySched = employee && settings ? getEffectiveSchedule(employee, settings, nextDate) : mySchedule;
     const existing = records.find((r) => r.employeeId === employee?.id && r.date === nextDate);
-    const tz = existing?.timezone || mySchedule?.timezone || 'Asia/Kolkata';
+    const tz = existing?.timezone || daySched?.timezone || 'Asia/Kolkata';
     const existingIn = existing?.punchInTime ? toHHmmInTimezone(existing.punchInTime, tz, '') : '';
     const existingOut = existing?.punchOutTime ? toHHmmInTimezone(existing.punchOutTime, tz, '') : '';
+    const defaultIn = daySched?.officeStartTime || '09:30';
+    const defaultOut = daySched?.officeEndTime || '18:30';
 
     if (nextType === 'missed_punch_in') {
-      setRegIn(existingIn || mySchedule?.officeStartTime || '09:30');
+      setRegIn(existingIn || defaultIn);
       setRegOut(existingOut);
     } else if (nextType === 'missed_punch_out') {
       setRegIn(existingIn);
-      setRegOut(existingOut || mySchedule?.officeEndTime || '18:30');
+      setRegOut(existingOut || defaultOut);
     } else if (nextType === 'both_missed') {
-      setRegIn(existingIn || mySchedule?.officeStartTime || '09:30');
-      setRegOut(existingOut || mySchedule?.officeEndTime || '18:30');
+      setRegIn(existingIn || defaultIn);
+      setRegOut(existingOut || defaultOut);
     } else {
-      setRegIn(existingIn || mySchedule?.officeStartTime || '09:30');
-      setRegOut(existingOut || mySchedule?.officeEndTime || '18:30');
+      setRegIn(existingIn || defaultIn);
+      setRegOut(existingOut || defaultOut);
     }
   };
 
@@ -290,6 +294,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
   const selectedDateExistingRecord = records.find(
     (r) => r.employeeId === employee.id && r.date === regDate
   );
+  const regDateSchedule = getEffectiveSchedule(employee, settings, regDate || todayStr);
 
   const filteredRecords = records.filter((r) => {
     if (!r.date.startsWith(selectedMonth)) return false;
@@ -449,6 +454,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
     try {
       await editAttendanceDirectly({
         employee: editModal.targetEmp,
+        settings,
         date: editModal.date,
         punchInHHmm: editModal.punchInHHmm,
         punchOutHHmm: editModal.punchOutHHmm,
@@ -539,7 +545,12 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
             Attendance &amp; Time Logs
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Live selfie &amp; GPS required from any location · Your schedule {mySchedule.officeStartTime}–{mySchedule.officeEndTime} ({mySchedule.timezone})
+            Live selfie &amp; GPS required · {mySchedule.companyShortName} ({mySchedule.location}) ·{' '}
+            {mySchedule.dayShortName}:{' '}
+            {mySchedule.isWeeklyOff
+              ? 'Weekly Off'
+              : `${mySchedule.officeStartTime}–${mySchedule.officeEndTime}${mySchedule.isDayOverrideApplied ? ' (Saturday Hours)' : ''}`}{' '}
+            ({mySchedule.timezone})
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -696,14 +707,15 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
               const day = idx + 1;
               const dateKey = `${selectedMonth}-${String(day).padStart(2, '0')}`;
               const rec = records.find((r) => r.employeeId === calendarTargetEmpId && r.date === dateKey);
-              const dow = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
-              const isWeeklyOff = !calendarTargetSchedule.workingDays.includes(dow);
+              const cellSchedule = getEffectiveSchedule(calendarTargetEmp, settings, dateKey);
+              const isWeeklyOff = cellSchedule.isWeeklyOff;
 
               return (
                 <button
                   type="button"
                   key={dateKey}
                   disabled={!canEditAttendance}
+                  title={`${dateKey} (${cellSchedule.dayShortName}): ${cellSchedule.formattedWindow}`}
                   onClick={() => {
                     if (!canEditAttendance) return;
                     setEditModal({
@@ -711,13 +723,13 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
                       date: dateKey,
                       punchInHHmm: toHHmmInTimezone(
                         rec?.punchInTime,
-                        rec?.timezone || calendarTargetSchedule.timezone,
-                        calendarTargetSchedule.officeStartTime
+                        rec?.timezone || cellSchedule.timezone,
+                        cellSchedule.officeStartTime
                       ),
                       punchOutHHmm: toHHmmInTimezone(
                         rec?.punchOutTime,
-                        rec?.timezone || calendarTargetSchedule.timezone,
-                        calendarTargetSchedule.officeEndTime
+                        rec?.timezone || cellSchedule.timezone,
+                        cellSchedule.officeEndTime
                       ),
                       status: rec?.status || 'Present',
                       notes: rec?.notes || '',
@@ -735,7 +747,12 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
                       : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'
                   } ${canEditAttendance ? 'hover:border-[#B5121B] hover:scale-[1.03] cursor-pointer' : 'cursor-default'}`}
                 >
-                  <span className="text-xs font-semibold tabular-nums">{day}</span>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-semibold tabular-nums">{day}</span>
+                    {cellSchedule.isDayOverrideApplied && (
+                      <span className="text-[9px] font-mono text-zinc-400">{cellSchedule.officeEndTime}</span>
+                    )}
+                  </div>
                   <span className="text-[10px] truncate text-zinc-600 dark:text-zinc-300">
                     {rec ? rec.status : isWeeklyOff ? 'Weekly Off' : '—'}
                   </span>
@@ -779,11 +796,16 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
                 <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                   {filteredRecords.map((rec) => {
                     const targetEmp = employees.find((e) => e.id === rec.employeeId) || employee;
-                    const targetSchedule = getEffectiveSchedule(targetEmp, settings);
+                    const targetSchedule = getEffectiveSchedule(targetEmp, settings, rec.date);
                     const recTz = rec.timezone || targetSchedule.timezone;
                     return (
                       <tr key={rec.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors">
-                        <td className="py-3 px-4 font-mono tabular-nums whitespace-nowrap">{rec.date}</td>
+                        <td className="py-3 px-4 font-mono tabular-nums whitespace-nowrap">
+                          <div>{rec.date}</div>
+                          <div className="text-[10px] text-zinc-500">
+                            {targetSchedule.dayShortName} · {targetSchedule.isWorkingDay ? `${targetSchedule.officeStartTime}–${rec.scheduledEndTime || targetSchedule.officeEndTime}` : 'Off'}
+                          </div>
+                        </td>
                         {isPrivileged && (
                           <td className="py-3 px-4">
                             <div className="font-medium text-zinc-950 dark:text-zinc-100">{rec.employeeName}</div>
@@ -802,6 +824,11 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
                         </td>
                         <td className="py-3 px-4 font-mono tabular-nums whitespace-nowrap">
                           {formatTimeDisplay(rec.punchOutTime, recTz)}
+                          {rec.isEarlyDeparture && (rec.earlyDepartureMinutes ?? 0) > 0 && (
+                            <span className="ml-1.5 text-[11px] text-amber-600 dark:text-amber-400">
+                              (-{rec.earlyDepartureMinutes}m early)
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-4 font-mono tabular-nums text-right whitespace-nowrap">
                           {rec.workingMinutes ? formatDurationMinutes(rec.workingMinutes) : '—'}
@@ -1099,6 +1126,9 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
                             <span className="font-mono">
                               Applied: {reqItem.appliedChanges.status} (
                               {formatDurationMinutes(reqItem.appliedChanges.workingMinutes)})
+                              {reqItem.appliedChanges.isEarlyDeparture && (reqItem.appliedChanges.earlyDepartureMinutes ?? 0) > 0
+                                ? ` · -${reqItem.appliedChanges.earlyDepartureMinutes}m early`
+                                : ''}
                             </span>
                           )}
                         </div>
@@ -1451,32 +1481,40 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
               </div>
 
               {/* Existing recorded attendance context for selected date */}
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-300">
-                  <Clock className="w-3.5 h-3.5 text-[#B5121B] shrink-0" />
-                  <span>
-                    Recorded on <span className="font-mono font-medium">{regDate || '—'}</span>:
-                    {' '}
-                    In{' '}
-                    <span className="font-mono font-medium">
-                      {selectedDateExistingRecord?.punchInTime
-                        ? formatTimeDisplay(selectedDateExistingRecord.punchInTime, mySchedule.timezone)
-                        : 'None'}
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-300">
+                    <Clock className="w-3.5 h-3.5 text-[#B5121B] shrink-0" />
+                    <span>
+                      Recorded on <span className="font-mono font-medium">{regDate || '—'}</span>:
+                      {' '}
+                      In{' '}
+                      <span className="font-mono font-medium">
+                        {selectedDateExistingRecord?.punchInTime
+                          ? formatTimeDisplay(selectedDateExistingRecord.punchInTime, regDateSchedule.timezone)
+                          : 'None'}
+                      </span>
+                      {' · '}
+                      Out{' '}
+                      <span className="font-mono font-medium">
+                        {selectedDateExistingRecord?.punchOutTime
+                          ? formatTimeDisplay(selectedDateExistingRecord.punchOutTime, regDateSchedule.timezone)
+                          : 'None'}
+                      </span>
                     </span>
-                    {' · '}
-                    Out{' '}
-                    <span className="font-mono font-medium">
-                      {selectedDateExistingRecord?.punchOutTime
-                        ? formatTimeDisplay(selectedDateExistingRecord.punchOutTime, mySchedule.timezone)
-                        : 'None'}
+                  </div>
+                  {selectedDateExistingRecord && (
+                    <span className="text-[11px] font-medium text-zinc-500 shrink-0">
+                      {selectedDateExistingRecord.status}
                     </span>
-                  </span>
+                  )}
                 </div>
-                {selectedDateExistingRecord && (
-                  <span className="text-[11px] font-medium text-zinc-500 shrink-0">
-                    {selectedDateExistingRecord.status}
-                  </span>
-                )}
+                <div className="text-[11px] font-mono text-zinc-500 pl-5">
+                  Expected shift ({regDateSchedule.dayShortName}):{' '}
+                  {regDateSchedule.isWeeklyOff
+                    ? 'Weekly Off'
+                    : `${regDateSchedule.officeStartTime} – ${regDateSchedule.officeEndTime} (${regDateSchedule.gracePeriodMinutes}m grace)`}
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

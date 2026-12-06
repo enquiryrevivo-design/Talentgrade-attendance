@@ -328,7 +328,10 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         <div className="flex flex-wrap items-center gap-3">
           <StatusSelectorPopover variant="card" dropdownDirection="down" align="right" />
           <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums hidden xl:block">
-            Schedule: {schedule.officeStartTime} – {schedule.officeEndTime} ({schedule.gracePeriodMinutes}m grace)
+            {schedule.companyShortName} · {schedule.dayShortName}:{' '}
+            {schedule.isWeeklyOff
+              ? 'Weekly Off'
+              : `${schedule.formattedWindow} (${schedule.gracePeriodMinutes}m grace)`}
           </div>
         </div>
       </div>
@@ -338,12 +341,19 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         <div className="absolute inset-x-0 top-0 h-[2px] tg-gradient-accent" aria-hidden="true" />
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div className="space-y-2">
-            <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
               <Clock className="w-4 h-4 text-[#B5121B]" />
               <span>Today&apos;s Attendance Status</span>
               <span aria-hidden="true">·</span>
               <span className="font-semibold text-zinc-950 dark:text-zinc-100">
                 {myTodayRecord ? myTodayRecord.status : 'Not Punched In'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-[11px]">
+                {schedule.companyShortName} ({schedule.location}) · {schedule.dayShortName}:{' '}
+                {schedule.isWeeklyOff
+                  ? 'Weekly Off'
+                  : `${schedule.formattedWindow}${schedule.isDayOverrideApplied ? ' (Saturday Hours)' : ''}`}
               </span>
             </div>
 
@@ -898,8 +908,8 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                 const dayNum = idx + 1;
                 const dateKey = `${currentMonth}-${String(dayNum).padStart(2, '0')}`;
                 const rec = myMonthRecords.find((r) => r.date === dateKey);
-                const dow = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
-                const isOff = !schedule.workingDays.includes(dow);
+                const daySchedule = getEffectiveSchedule(employee, settings, dateKey);
+                const isOff = daySchedule.isWeeklyOff;
                 const isHoliday = settings.holidays?.some((h) => h.date === dateKey);
 
                 let cellStyle = 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300';
@@ -924,6 +934,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                 return (
                   <div
                     key={dateKey}
+                    title={`${dateKey} (${daySchedule.dayShortName}): ${isHoliday ? 'Holiday' : daySchedule.formattedWindow}`}
                     className={`h-11 rounded-lg border p-1 flex flex-col items-center justify-center text-xs tabular-nums transition-transform duration-150 hover:scale-[1.03] ${cellStyle} ${
                       dateKey === todayStr ? 'ring-2 ring-[#B5121B]' : ''
                     }`}

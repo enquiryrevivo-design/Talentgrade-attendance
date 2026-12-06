@@ -58,18 +58,20 @@ export function AvailabilityBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 min-w-0 max-w-full ${textSize} ${className}`}
+      className={`inline-flex ${showMessage ? 'items-center' : 'flex-wrap items-center'} gap-x-1.5 gap-y-0.5 min-w-0 max-w-full ${textSize} ${className}`}
       title={msg ? `${meta.label}: ${msg}` : meta.label}
     >
       <span className={`rounded-full shrink-0 ${dotSize} ${meta.dotClass}`} aria-hidden="true" />
-      <span className={`font-medium whitespace-nowrap ${meta.textClass}`}>{meta.label}</span>
+      <span className={`font-medium ${showMessage ? 'whitespace-nowrap' : 'break-words'} ${meta.textClass}`}>
+        {meta.label}
+      </span>
       {remaining && (
         <span className="text-[10px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
           ({remaining})
         </span>
       )}
       {showMessage && msg && (
-        <span className="text-zinc-500 dark:text-zinc-400 truncate">
+        <span className="text-zinc-500 dark:text-zinc-400 truncate min-w-0">
           — {msg}
         </span>
       )}

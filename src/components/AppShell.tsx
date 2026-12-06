@@ -105,7 +105,7 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
   const companyName = resolvedBrand.shortName;
 
   return (
-    <div className="min-h-screen bg-zinc-100 dark:bg-zinc-950 text-zinc-950 dark:text-zinc-100 flex flex-col lg:flex-row">
+    <div className="min-h-screen overflow-x-clip bg-zinc-100 dark:bg-zinc-950 text-zinc-950 dark:text-zinc-100 flex flex-col lg:flex-row">
       {/* Subtle Top Corporate Accent Hairline */}
       <div className="fixed top-0 inset-x-0 h-[2px] tg-gradient-accent z-40 pointer-events-none" />
 
@@ -200,8 +200,8 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
         </div>
       </aside>
 
-      {/* Mobile Compact Sticky Header (52px) */}
-      <header className="lg:hidden sticky top-0 z-30 h-13 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800 px-4 flex items-center justify-between gap-3">
+      {/* Mobile Compact Sticky Header (52px + safe area) */}
+      <header className="lg:hidden sticky top-0 z-30 min-h-[calc(3.25rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800 px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <TalentGradeLogo
             logoUrl={companyLogoUrl}
@@ -232,7 +232,7 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 lg:pl-64 pb-20 lg:pb-8">
+      <main className="flex-1 min-w-0 lg:pl-64 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
         <div className="hidden lg:flex items-center justify-between max-w-7xl mx-auto px-8 pt-5 pb-1">
           <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
             <span>{resolvedBrand.legalName}</span>
@@ -299,18 +299,18 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
       {/* Mobile Slide-Up Menu Drawer */}
       {mobileMenuOpen && (
         <div className="lg:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end tg-modal-backdrop">
-          <div className="w-full bg-white dark:bg-zinc-900 rounded-t-3xl border-t border-zinc-200 dark:border-zinc-800 p-5 space-y-4 tg-drawer-bottom">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="font-semibold text-sm text-zinc-950 dark:text-zinc-100">{employee.fullName}</div>
-                <div className="text-xs text-zinc-500 dark:text-zinc-400">
+          <div className="w-full max-h-[90dvh] overflow-y-auto overscroll-contain bg-white dark:bg-zinc-900 rounded-t-3xl border-t border-zinc-200 dark:border-zinc-800 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] space-y-4 tg-drawer-bottom">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-semibold text-sm text-zinc-950 dark:text-zinc-100 truncate">{employee.fullName}</div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
                   {employee.employeeCode} · {roleLabel} · {employee.location || 'India'}
                 </div>
               </div>
               <button
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close menu"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-zinc-500"
+                className="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-lg text-zinc-500"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -329,7 +329,7 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
                       onNavigate(item.id);
                       setMobileMenuOpen(false);
                     }}
-                    className={`min-h-[48px] flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-sm font-medium ${
+                    className={`min-w-0 min-h-[48px] flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-sm font-medium ${
                       active
                         ? 'border-[#B5121B] bg-[#B5121B]/10 text-[#B5121B] dark:text-red-300'
                         : 'border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300'

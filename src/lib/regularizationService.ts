@@ -112,7 +112,7 @@ export async function submitAttendanceRegularization(params: {
   attachmentAssetId?: string;
   attachmentIsImage?: boolean;
 }): Promise<AttendanceCorrection> {
-  const schedule = getEffectiveSchedule(params.employee, params.settings);
+  const schedule = getEffectiveSchedule(params.employee, params.settings, params.date);
   const timezone = schedule.timezone;
 
   // 1. Authoritative server-side validation (server clock + employee timezone)
@@ -370,18 +370,30 @@ export async function reviewAttendanceRegularization(params: {
     ? ({ id: empSnap.id, ...(empSnap.data() as Omit<Employee, 'id'>) } as Employee)
     : null;
   const targetSchedule = targetEmp
-    ? getEffectiveSchedule(targetEmp, params.settings)
-    : {
-        location: 'India',
-        timezone: params.request.timezone || 'Asia/Kolkata',
-        currency: params.settings.currency || 'INR',
-        officeStartTime: params.settings.officeStartTime || '09:30',
-        officeEndTime: params.settings.officeEndTime || '18:30',
-        gracePeriodMinutes: params.settings.gracePeriodMinutes ?? 15,
-        halfDayMinHours: params.settings.halfDayMinHours ?? 4,
-        fullDayMinHours: params.settings.fullDayMinHours ?? 8,
-        workingDays: params.settings.workingDays || [1, 2, 3, 4, 5],
-      };
+    ? getEffectiveSchedule(targetEmp, params.settings, params.request.date)
+    : getEffectiveSchedule(
+        {
+          id: params.request.employeeId,
+          uid: params.request.employeeUid,
+          employeeCode: params.request.employeeCode || '',
+          fullName: params.request.employeeName,
+          email: '',
+          role: 'employee',
+          department: params.request.department,
+          designation: '',
+          joiningDate: params.request.date,
+          status: 'Active',
+          location: 'India',
+          timezone: params.request.timezone || 'Asia/Kolkata',
+          sickLeaveBalance: 0,
+          casualLeaveBalance: 0,
+          carryForwardBalance: 0,
+          mustChangePassword: false,
+          failedLoginAttempts: 0,
+        },
+        params.settings,
+        params.request.date
+      );
 
   const lockId = makeRegularizationLockId(
     params.request.employeeId,
@@ -416,9 +428,16 @@ export async function reviewAttendanceRegularization(params: {
       punchInTime: data.computed.punchInTime,
       punchOutTime: data.computed.punchOutTime,
       workingMinutes: data.computed.workingMinutes,
+      scheduledEndTime: data.computed.scheduledEndTime ?? targetSchedule.officeEndTime,
+      expectedMinutes:
+        typeof data.computed.expectedMinutes === 'number'
+          ? data.computed.expectedMinutes
+          : targetSchedule.scheduledMinutes,
       status: data.computed.status as AttendanceStatus,
       isLate: Boolean(data.computed.isLate),
       lateByMinutes: Number(data.computed.lateByMinutes || 0),
+      isEarlyDeparture: Boolean(data.computed.isEarlyDeparture),
+      earlyDepartureMinutes: Number(data.computed.earlyDepartureMinutes || 0),
     };
   }
 
@@ -473,9 +492,14 @@ export async function reviewAttendanceRegularization(params: {
           punchInTime: serverComputed?.punchInTime ?? computed.punchInTime,
           punchOutTime: serverComputed?.punchOutTime ?? computed.punchOutTime,
           workingMinutes: serverComputed?.workingMinutes ?? computed.workingMinutes,
+          scheduledEndTime: serverComputed?.scheduledEndTime ?? computed.scheduledEndTime,
+          expectedMinutes: serverComputed?.expectedMinutes ?? computed.expectedMinutes,
           status: (serverComputed?.status ?? computed.status) as AttendanceStatus,
           isLate: serverComputed?.isLate ?? computed.isLate,
           lateByMinutes: serverComputed?.lateByMinutes ?? computed.lateByMinutes,
+          isEarlyDeparture: serverComputed?.isEarlyDeparture ?? computed.isEarlyDeparture,
+          earlyDepartureMinutes:
+            serverComputed?.earlyDepartureMinutes ?? computed.earlyDepartureMinutes,
         };
 
         tx.set(
@@ -503,9 +527,13 @@ export async function reviewAttendanceRegularization(params: {
             punchOutPhotoExpired: prevRec?.punchOutPhotoExpired,
             punchOutPhotoExpiredAt: prevRec?.punchOutPhotoExpiredAt,
             workingMinutes: appliedSnapshot.workingMinutes,
+            scheduledEndTime: appliedSnapshot.scheduledEndTime,
+            expectedMinutes: appliedSnapshot.expectedMinutes,
             status: appliedSnapshot.status,
             isLate: appliedSnapshot.isLate,
             lateByMinutes: appliedSnapshot.lateByMinutes,
+            isEarlyDeparture: appliedSnapshot.isEarlyDeparture,
+            earlyDepartureMinutes: appliedSnapshot.earlyDepartureMinutes,
             notes: `Regularized (${REGULARIZATION_TYPE_LABELS[reqType]}): ${trimmedComment || corrData.reason}`.slice(0, 500),
             createdAt: prevRec?.createdAt || serverTimestamp(),
             updatedAt: serverTimestamp(),

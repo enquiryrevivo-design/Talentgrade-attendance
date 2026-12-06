@@ -27,6 +27,7 @@ import {
   Employee,
   EmployeeSalary,
   EmployeeStatus,
+  getLocationScheduleConfig,
   LeaveApplication,
   LeaveLedgerEntry,
   normalizeCompanyId,
@@ -278,16 +279,29 @@ export function EmployeesView() {
   };
 
   const handleNewCompanyChange = (companyId: CompanyId) => {
-    setNewEmp((p) => ({
-      ...p,
-      companyId,
-      currency: companyId === 'mygrade' ? 'INR' : p.currency,
-    }));
+    setNewEmp((p) => {
+      const nextLoc = companyId === 'mygrade' && p.location === 'Dubai, UAE' ? 'India' : p.location;
+      const locSched = getLocationScheduleConfig(companyId, nextLoc, settings);
+      return {
+        ...p,
+        companyId,
+        location: nextLoc,
+        timezone: locSched.timezone,
+        currency: companyId === 'mygrade' ? 'INR' : locSched.currency,
+        officeStartTime: createCustomSchedule ? p.officeStartTime : locSched.officeStartTime,
+        officeEndTime: createCustomSchedule ? p.officeEndTime : locSched.officeEndTime,
+        gracePeriodMinutes: createCustomSchedule ? p.gracePeriodMinutes : locSched.gracePeriodMinutes,
+        halfDayMinHours: createCustomSchedule ? p.halfDayMinHours : locSched.halfDayMinHours,
+        fullDayMinHours: createCustomSchedule ? p.fullDayMinHours : locSched.fullDayMinHours,
+        workingDays: createCustomSchedule ? p.workingDays : locSched.workingDays,
+      };
+    });
   };
 
   const handleNewLocationChange = (loc: string) => {
     const preset = LOCATION_PRESETS[loc];
-    const nextTz = preset ? preset.timezone : newEmp.timezone;
+    const locSched = getLocationScheduleConfig(newEmp.companyId || 'talentgrade', loc, settings);
+    const nextTz = preset ? preset.timezone : locSched.timezone || newEmp.timezone;
     const summary = computeOpeningBalances(
       newEmp.joiningDate,
       nextTz,
@@ -298,7 +312,17 @@ export function EmployeesView() {
       ...p,
       location: loc,
       timezone: nextTz,
-      currency: p.companyId === 'mygrade' ? 'INR' : preset ? preset.currency : p.currency,
+      currency: p.companyId === 'mygrade' ? 'INR' : preset ? preset.currency : locSched.currency || p.currency,
+      ...(createCustomSchedule
+        ? {}
+        : {
+            officeStartTime: locSched.officeStartTime,
+            officeEndTime: locSched.officeEndTime,
+            gracePeriodMinutes: locSched.gracePeriodMinutes,
+            halfDayMinHours: locSched.halfDayMinHours,
+            fullDayMinHours: locSched.fullDayMinHours,
+            workingDays: locSched.workingDays,
+          }),
       ...(leaveManualOverride
         ? {}
         : {
@@ -313,11 +337,22 @@ export function EmployeesView() {
     const preset = LOCATION_PRESETS[loc];
     setEditForm((p) => {
       const empCompany = normalizeCompanyId(p.companyId || selectedEmp?.companyId);
+      const locSched = getLocationScheduleConfig(empCompany, loc, settings);
       return {
         ...p,
         location: loc,
-        timezone: preset ? preset.timezone : p.timezone,
-        currency: empCompany === 'mygrade' ? 'INR' : preset ? preset.currency : p.currency,
+        timezone: preset ? preset.timezone : locSched.timezone || p.timezone,
+        currency: empCompany === 'mygrade' ? 'INR' : preset ? preset.currency : locSched.currency || p.currency,
+        ...(editCustomSchedule
+          ? {}
+          : {
+              officeStartTime: locSched.officeStartTime,
+              officeEndTime: locSched.officeEndTime,
+              gracePeriodMinutes: locSched.gracePeriodMinutes,
+              halfDayMinHours: locSched.halfDayMinHours,
+              fullDayMinHours: locSched.fullDayMinHours,
+              workingDays: locSched.workingDays,
+            }),
       };
     });
   };
@@ -756,6 +791,7 @@ export function EmployeesView() {
             onClick={() => {
               const initJoin = getTodayInTimezone('Asia/Kolkata');
               const opening = computeOpeningBalances(initJoin, 'Asia/Kolkata');
+              const defaultIndiaSched = getLocationScheduleConfig('talentgrade', 'India', settings);
               setLeaveManualOverride(false);
               setNewEmp((p) => ({
                 ...p,
@@ -769,12 +805,12 @@ export function EmployeesView() {
                 clEligibilityDate: opening.clEligibilityDate,
                 clEligibilityCustom: false,
                 temporaryPassword: generateTempPassword(),
-                officeStartTime: settings.officeStartTime || '09:30',
-                officeEndTime: settings.officeEndTime || '18:30',
-                gracePeriodMinutes: settings.gracePeriodMinutes ?? 15,
-                halfDayMinHours: settings.halfDayMinHours ?? 4,
-                fullDayMinHours: settings.fullDayMinHours ?? 8,
-                workingDays: settings.workingDays || [1, 2, 3, 4, 5],
+                officeStartTime: defaultIndiaSched.officeStartTime || '09:30',
+                officeEndTime: defaultIndiaSched.officeEndTime || '18:30',
+                gracePeriodMinutes: defaultIndiaSched.gracePeriodMinutes ?? 15,
+                halfDayMinHours: defaultIndiaSched.halfDayMinHours ?? 4,
+                fullDayMinHours: defaultIndiaSched.fullDayMinHours ?? 8,
+                workingDays: defaultIndiaSched.workingDays || [1, 2, 3, 4, 5, 6],
               }));
               setCreateOpen(true);
             }}
@@ -944,7 +980,10 @@ export function EmployeesView() {
                           {effective.location} · {effective.currency}
                         </div>
                         <div className="text-[11px] text-zinc-500 font-mono">
-                          {effective.timezone} · {effective.officeStartTime}–{effective.officeEndTime}
+                          {effective.timezone} ·{' '}
+                          {effective.isWeeklyOff
+                            ? `${effective.dayShortName} Off`
+                            : `${effective.officeStartTime}–${effective.officeEndTime}`}
                         </div>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap font-medium">
@@ -1845,6 +1884,16 @@ export function EmployeesView() {
                   </div>
 
                   {/* Individual Working Hours Override */}
+                  {(() => {
+                    const inheritedSched = getLocationScheduleConfig(
+                      editForm.companyId || selectedEmp.companyId,
+                      editForm.location || selectedEmp.location,
+                      settings
+                    );
+                    const satOv = inheritedSched.workingDays.includes(6)
+                      ? inheritedSched.dayOverrides?.['6']
+                      : undefined;
+                    return (
                   <div className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-3">
                     <label className="flex items-center justify-between cursor-pointer">
                       <div>
@@ -1852,7 +1901,9 @@ export function EmployeesView() {
                         <div className="text-[11px] text-zinc-500">
                           {editCustomSchedule
                             ? 'Using employee-specific shift hours and working days'
-                            : `Inherits company defaults (${settings.officeStartTime}–${settings.officeEndTime})`}
+                            : `Inherits ${inheritedSched.location} schedule (${inheritedSched.officeStartTime}–${inheritedSched.officeEndTime}${
+                                satOv?.enabled ? `, Sat ${satOv.startTime}–${satOv.endTime}` : ''
+                              })`}
                         </div>
                       </div>
                       <input
@@ -1978,6 +2029,8 @@ export function EmployeesView() {
                       </div>
                     )}
                   </div>
+                    );
+                  })()}
 
                   <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
                     <div className="font-semibold text-zinc-950 dark:text-zinc-100">

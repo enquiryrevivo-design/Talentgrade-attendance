@@ -142,7 +142,8 @@ export function WorkingHoursAnalytics({
             {title}
           </div>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 font-mono">
-            {analytics.summary.startDate} → {analytics.summary.endDate} · Strict punch-in/punch-out verified ({schedule.timezone})
+            {analytics.summary.startDate} → {analytics.summary.endDate} · {analytics.summary.scheduledWorkingDays} working days · Expected{' '}
+            {formatMinutesAsHoursLabel(analytics.summary.expectedMinutes)} ({schedule.timezone})
           </p>
         </div>
 
@@ -234,6 +235,9 @@ export function WorkingHoursAnalytics({
           <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-zinc-950 dark:text-zinc-100">
             {formatMinutesAsHoursLabel(analytics.summary.totalMinutes)}
           </div>
+          <div className="text-[10px] font-mono text-zinc-500 truncate">
+            of {formatMinutesAsHoursLabel(analytics.summary.expectedMinutes)} exp.
+          </div>
         </div>
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 tg-card-hover">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Avg Daily Hours</div>
@@ -247,6 +251,9 @@ export function WorkingHoursAnalytics({
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Days Worked</div>
           <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-emerald-700 dark:text-emerald-400">
             {analytics.summary.workingDaysRecorded}
+          </div>
+          <div className="text-[10px] font-mono text-zinc-500 truncate">
+            of {analytics.summary.scheduledWorkingDays} sched.
           </div>
         </div>
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 tg-card-hover">
@@ -276,9 +283,9 @@ export function WorkingHoursAnalytics({
           )}
         </div>
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 tg-card-hover">
-          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Late Arrivals</div>
+          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Late / Early Out</div>
           <div className="text-base font-bold font-mono tabular-nums mt-0.5 text-amber-600 dark:text-amber-400">
-            {analytics.summary.lateArrivalsCount}
+            {analytics.summary.lateArrivalsCount} / {analytics.summary.earlyDeparturesCount}
           </div>
         </div>
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 tg-card-hover">
@@ -592,19 +599,34 @@ export function WorkingHoursAnalytics({
         {chartMode === 'daily' && activeDailyPoint && (
           <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 grid sm:grid-cols-5 gap-3 text-xs">
             <div>
-              <div className="text-[11px] text-zinc-500">Date</div>
+              <div className="text-[11px] text-zinc-500">Date ({activeDailyPoint.dayShort})</div>
               <div className="font-mono font-semibold mt-0.5">{activeDailyPoint.date}</div>
+              <div className="text-[10px] font-mono text-zinc-500 mt-0.5">
+                {activeDailyPoint.isScheduledWorkingDay
+                  ? `Shift ${activeDailyPoint.scheduledStartTime}–${activeDailyPoint.scheduledEndTime}`
+                  : 'Weekly Off'}
+              </div>
             </div>
             <div>
               <div className="text-[11px] text-zinc-500">Punch-In</div>
               <div className="font-mono mt-0.5">
                 {formatTimeDisplay(activeDailyPoint.punchInTime, schedule.timezone)}
+                {activeDailyPoint.isLate && activeDailyPoint.lateByMinutes > 0 && (
+                  <span className="ml-1 text-[10px] text-amber-600 dark:text-amber-400">
+                    (+{activeDailyPoint.lateByMinutes}m)
+                  </span>
+                )}
               </div>
             </div>
             <div>
               <div className="text-[11px] text-zinc-500">Punch-Out</div>
               <div className="font-mono mt-0.5">
                 {formatTimeDisplay(activeDailyPoint.punchOutTime, schedule.timezone)}
+                {activeDailyPoint.isEarlyDeparture && activeDailyPoint.earlyDepartureMinutes > 0 && (
+                  <span className="ml-1 text-[10px] text-amber-600 dark:text-amber-400">
+                    (-{activeDailyPoint.earlyDepartureMinutes}m)
+                  </span>
+                )}
               </div>
             </div>
             <div>
@@ -614,8 +636,13 @@ export function WorkingHoursAnalytics({
                   ? formatMinutesAsHoursLabel(activeDailyPoint.workingMinutes)
                   : '0h 0m (Not counted)'}
               </div>
+              {activeDailyPoint.expectedMinutes > 0 && (
+                <div className="text-[10px] font-mono text-zinc-500 mt-0.5">
+                  Expected: {formatMinutesAsHoursLabel(activeDailyPoint.expectedMinutes)}
+                </div>
+              )}
             </div>
-              <div>
+            <div>
               <div className="text-[11px] text-zinc-500">Status</div>
               <div className="font-semibold mt-0.5">
                 {activeDailyPoint.status}

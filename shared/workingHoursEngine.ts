@@ -1,5 +1,6 @@
 import type { CompanySettings, Employee, AttendanceRecord, AttendanceCorrection, AttendanceStatus } from '../src/types/hr';
-import { getLocalTodayForTimezone, isValidDateStr, resolveSafeTimezone, utcIsoToLocalHHmm } from './regularizationEngine';
+import { getLocalTodayForTimezone, hhmmToMinutes, isValidDateStr, isValidHHmm, resolveSafeTimezone, utcIsoToLocalHHmm } from './regularizationEngine';
+import { resolveEmployeeScheduleForDate } from './workingHoursSchedule';
 
 export type WorkingHoursRangePreset = '7d' | '30d' | 'month' | 'custom';
 
@@ -17,11 +18,17 @@ export interface DailyWorkingHoursPoint {
   punchOutTime?: string;
   punchInHHmm: string;
   punchOutHHmm: string;
+  scheduledStartTime: string;
+  scheduledEndTime: string;
   workingMinutes: number;
   workingHours: number;
+  expectedMinutes: number;
+  expectedHours: number;
   status: AttendanceStatus | 'Missing' | 'Weekend' | 'Holiday';
   isLate: boolean;
   lateByMinutes: number;
+  isEarlyDeparture: boolean;
+  earlyDepartureMinutes: number;
   source: 'attendance' | 'approved_regularization' | 'none';
 }
 
@@ -31,9 +38,12 @@ export interface WeeklyWorkingHoursBucket {
   label: string;
   totalMinutes: number;
   totalHours: number;
+  expectedMinutes: number;
+  expectedHours: number;
   averageDailyHours: number;
   daysWorked: number;
   lateArrivals: number;
+  earlyDeparturesCount: number;
   missingRecords: number;
   incompleteRecords: number;
 }
@@ -43,9 +53,12 @@ export interface MonthlyWorkingHoursBucket {
   label: string;
   totalMinutes: number;
   totalHours: number;
+  expectedMinutes: number;
+  expectedHours: number;
   averageDailyHours: number;
   daysWorked: number;
   lateArrivals: number;
+  earlyDeparturesCount: number;
   missingRecords: number;
   incompleteRecords: number;
 }
@@ -62,6 +75,8 @@ export interface WorkingHoursAnalyticsSummary {
   timezone: string;
   totalMinutes: number;
   totalHours: number;
+  expectedMinutes: number;
+  expectedHours: number;
   averageDailyMinutes: number;
   averageDailyHours: number;
   workingDaysRecorded: number;
@@ -69,6 +84,7 @@ export interface WorkingHoursAnalyticsSummary {
   highestDay: WorkingHoursDayExtremum | null;
   lowestDay: WorkingHoursDayExtremum | null;
   lateArrivalsCount: number;
+  earlyDeparturesCount: number;
   missingAttendanceCount: number;
   incompleteRecordsCount: number;
 }
@@ -198,14 +214,9 @@ export function buildWorkingHoursAnalytics(
   input: BuildWorkingHoursAnalyticsInput
 ): WorkingHoursAnalyticsResult {
   const { employee, records, settings, startDate, endDate } = input;
-  const timezone = resolveSafeTimezone(employee.timezone || 'Asia/Kolkata');
+  const baseSchedule = resolveEmployeeScheduleForDate(employee, settings, input.referenceNow || new Date());
+  const timezone = resolveSafeTimezone(baseSchedule.timezone || employee.timezone || 'Asia/Kolkata');
   const todayInTz = getLocalTodayForTimezone(timezone, input.referenceNow || new Date());
-  const workingDays =
-    Array.isArray(employee.workingDays) && employee.workingDays.length > 0
-      ? employee.workingDays
-      : Array.isArray(settings.workingDays) && settings.workingDays.length > 0
-        ? settings.workingDays
-        : [1, 2, 3, 4, 5];
 
   const holidayDates = new Set(
     (settings.holidays || []).map((h) => h.date).filter((d) => isValidDateStr(d))
@@ -245,9 +256,8 @@ export function buildWorkingHoursAnalytics(
   const daily: DailyWorkingHoursPoint[] = [];
 
   for (const date of dates) {
-    const dt = new Date(`${date}T12:00:00Z`);
-    const dow = dt.getUTCDay();
-    const isScheduledWorkingDay = workingDays.includes(dow);
+    const daySchedule = resolveEmployeeScheduleForDate(employee, settings, date);
+    const isScheduledWorkingDay = daySchedule.isWorkingDay;
     const isHoliday = holidayDates.has(date);
 
     const dayRecords = recordsByDate.get(date) || [];
@@ -367,6 +377,9 @@ export function buildWorkingHoursAnalytics(
 
     const workingMinutes = hasValidDuration ? strictMinutes! : 0;
     const workingHours = round2(workingMinutes / 60);
+    const expectedMinutes = isScheduledWorkingDay && !isHoliday ? daySchedule.scheduledMinutes : 0;
+    const expectedHours = round2(expectedMinutes / 60);
+
     const isLate = Boolean(
       hasLateFlag && effectiveStatus !== 'Leave' && effectiveStatus !== 'Absent'
     );
@@ -375,6 +388,28 @@ export function buildWorkingHoursAnalytics(
       (maxMin, r) => Math.max(maxMin, Number(r.lateByMinutes || 0)),
       0
     );
+
+    const punchInHHmm = punchInTime ? utcIsoToLocalHHmm(punchInTime, recTz) : '';
+    const punchOutHHmm = punchOutTime ? utcIsoToLocalHHmm(punchOutTime, recTz) : '';
+    let isEarlyDeparture = false;
+    let earlyDepartureMinutes = 0;
+    if (
+      hasValidDuration &&
+      isScheduledWorkingDay &&
+      !isHoliday &&
+      effectiveStatus !== 'Leave' &&
+      effectiveStatus !== 'Absent' &&
+      punchOutHHmm &&
+      isValidHHmm(punchOutHHmm) &&
+      isValidHHmm(daySchedule.officeEndTime)
+    ) {
+      const endMins = hhmmToMinutes(daySchedule.officeEndTime);
+      const outMins = hhmmToMinutes(punchOutHHmm);
+      if (endMins > 0 && outMins < endMins) {
+        isEarlyDeparture = true;
+        earlyDepartureMinutes = endMins - outMins;
+      }
+    }
 
     daily.push({
       date,
@@ -388,13 +423,19 @@ export function buildWorkingHoursAnalytics(
       isMissingAttendance,
       punchInTime,
       punchOutTime,
-      punchInHHmm: punchInTime ? utcIsoToLocalHHmm(punchInTime, recTz) : '',
-      punchOutHHmm: punchOutTime ? utcIsoToLocalHHmm(punchOutTime, recTz) : '',
+      punchInHHmm,
+      punchOutHHmm,
+      scheduledStartTime: daySchedule.officeStartTime,
+      scheduledEndTime: daySchedule.officeEndTime,
       workingMinutes,
       workingHours,
+      expectedMinutes,
+      expectedHours,
       status: effectiveStatus,
       isLate,
       lateByMinutes: isLate ? maxLateByMinutes : 0,
+      isEarlyDeparture,
+      earlyDepartureMinutes,
       source,
     });
   }
@@ -417,13 +458,15 @@ export function buildWorkingHoursAnalytics(
     }
   }
 
-  const scheduledWorkingDays = daily.filter(
+  const eligibleScheduledDays = daily.filter(
     (d) =>
       d.isScheduledWorkingDay &&
       !d.isHoliday &&
       (!isValidDateStr(employee.joiningDate) || d.date >= employee.joiningDate) &&
       d.date <= todayInTz
-  ).length;
+  );
+  const scheduledWorkingDays = eligibleScheduledDays.length;
+  const expectedMinutesTotal = eligibleScheduledDays.reduce((sum, d) => sum + d.expectedMinutes, 0);
 
   // Weekly aggregation
   const weekMap = new Map<string, DailyWorkingHoursPoint[]>();
@@ -439,6 +482,15 @@ export function buildWorkingHoursAnalytics(
       const weekEnd = addDaysUtc(weekStart, 6);
       const valid = pts.filter((p) => p.hasValidDuration);
       const wkMins = valid.reduce((s, p) => s + p.workingMinutes, 0);
+      const wkExpectedMins = pts
+        .filter(
+          (p) =>
+            p.isScheduledWorkingDay &&
+            !p.isHoliday &&
+            (!isValidDateStr(employee.joiningDate) || p.date >= employee.joiningDate) &&
+            p.date <= todayInTz
+        )
+        .reduce((s, p) => s + p.expectedMinutes, 0);
       const wkDays = valid.length;
       return {
         weekStart,
@@ -446,9 +498,12 @@ export function buildWorkingHoursAnalytics(
         label: `${formatShortDateLabel(weekStart)} – ${formatShortDateLabel(weekEnd)}`,
         totalMinutes: wkMins,
         totalHours: round2(wkMins / 60),
+        expectedMinutes: wkExpectedMins,
+        expectedHours: round2(wkExpectedMins / 60),
         averageDailyHours: wkDays > 0 ? round2(wkMins / 60 / wkDays) : 0,
         daysWorked: wkDays,
         lateArrivals: pts.filter((p) => p.isLate).length,
+        earlyDeparturesCount: pts.filter((p) => p.isEarlyDeparture).length,
         missingRecords: pts.filter((p) => p.isMissingAttendance).length,
         incompleteRecords: pts.filter((p) => p.isIncompletePunch).length,
       };
@@ -467,15 +522,27 @@ export function buildWorkingHoursAnalytics(
     .map(([month, pts]) => {
       const valid = pts.filter((p) => p.hasValidDuration);
       const mMins = valid.reduce((s, p) => s + p.workingMinutes, 0);
+      const mExpectedMins = pts
+        .filter(
+          (p) =>
+            p.isScheduledWorkingDay &&
+            !p.isHoliday &&
+            (!isValidDateStr(employee.joiningDate) || p.date >= employee.joiningDate) &&
+            p.date <= todayInTz
+        )
+        .reduce((s, p) => s + p.expectedMinutes, 0);
       const mDays = valid.length;
       return {
         month,
         label: formatMonthLabel(month),
         totalMinutes: mMins,
         totalHours: round2(mMins / 60),
+        expectedMinutes: mExpectedMins,
+        expectedHours: round2(mExpectedMins / 60),
         averageDailyHours: mDays > 0 ? round2(mMins / 60 / mDays) : 0,
         daysWorked: mDays,
         lateArrivals: pts.filter((p) => p.isLate).length,
+        earlyDeparturesCount: pts.filter((p) => p.isEarlyDeparture).length,
         missingRecords: pts.filter((p) => p.isMissingAttendance).length,
         incompleteRecords: pts.filter((p) => p.isIncompletePunch).length,
       };
@@ -488,6 +555,8 @@ export function buildWorkingHoursAnalytics(
       timezone,
       totalMinutes,
       totalHours: round2(totalMinutes / 60),
+      expectedMinutes: expectedMinutesTotal,
+      expectedHours: round2(expectedMinutesTotal / 60),
       averageDailyMinutes,
       averageDailyHours: round2(averageDailyMinutes / 60),
       workingDaysRecorded,
@@ -495,6 +564,7 @@ export function buildWorkingHoursAnalytics(
       highestDay,
       lowestDay,
       lateArrivalsCount: daily.filter((d) => d.isLate).length,
+      earlyDeparturesCount: daily.filter((d) => d.isEarlyDeparture).length,
       missingAttendanceCount: daily.filter((d) => d.isMissingAttendance).length,
       incompleteRecordsCount: daily.filter((d) => d.isIncompletePunch).length,
     },

@@ -408,6 +408,8 @@ export function createApiApp() {
       const rawGrace = Number(schedule?.gracePeriodMinutes ?? 15);
       const rawHalf = Number(schedule?.halfDayMinHours ?? 4);
       const rawFull = Number(schedule?.fullDayMinHours ?? 8);
+      const rawScheduled =
+        schedule?.scheduledMinutes !== undefined ? Number(schedule.scheduledMinutes) : undefined;
 
       const computed = computeRegularizedAttendanceMetrics({
         date,
@@ -419,9 +421,12 @@ export function createApiApp() {
         schedule: {
           timezone: safeTz,
           officeStartTime: typeof schedule?.officeStartTime === 'string' ? schedule.officeStartTime : '09:30',
+          officeEndTime: typeof schedule?.officeEndTime === 'string' ? schedule.officeEndTime : undefined,
           gracePeriodMinutes: Number.isFinite(rawGrace) ? rawGrace : 15,
           halfDayMinHours: Number.isFinite(rawHalf) ? rawHalf : 4,
           fullDayMinHours: Number.isFinite(rawFull) ? rawFull : 8,
+          scheduledMinutes:
+            rawScheduled !== undefined && Number.isFinite(rawScheduled) ? rawScheduled : undefined,
         },
       });
 

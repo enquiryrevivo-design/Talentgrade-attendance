@@ -30,6 +30,7 @@ import {
   formatLopDaysLabel,
   formatPayslipPdfFilename,
   getCompanyShortName,
+  getLocationScheduleConfig,
   normalizeCompanyId,
   PayrollRecord,
   PayrollStatus,
@@ -1108,7 +1109,31 @@ export function PayrollView() {
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <label className="block font-medium mb-1">Working Days</label>
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <label className="block font-medium">Working Days</label>
+                  {(() => {
+                    const empObj = employees.find((e) => e.id === selectedEmpId);
+                    if (!empObj) return null;
+                    const effSched = getEffectiveSchedule(empObj, settings);
+                    const [mYr, mMo] = selectedMonth.split('-').map(Number);
+                    const totalDays = mYr && mMo ? new Date(mYr, mMo, 0).getDate() : 30;
+                    let schedWorkDays = 0;
+                    for (let d = 1; d <= totalDays; d++) {
+                      const dow = new Date(Date.UTC(mYr, mMo - 1, d)).getUTCDay();
+                      if (effSched.workingDays.includes(dow)) schedWorkDays++;
+                    }
+                    if (workingDaysInMonth === schedWorkDays) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => handleWorkingDaysChange(String(schedWorkDays))}
+                        className="text-[10px] font-mono text-[#B5121B] dark:text-red-400 hover:underline"
+                      >
+                        Sync {schedWorkDays}d
+                      </button>
+                    );
+                  })()}
+                </div>
                 <input
                   type="number"
                   min={0}
@@ -1117,6 +1142,17 @@ export function PayrollView() {
                   onChange={(e) => handleWorkingDaysChange(e.target.value)}
                   className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono"
                 />
+                {(() => {
+                  const empObj = employees.find((e) => e.id === selectedEmpId);
+                  if (!empObj) return null;
+                  const locCfg = getLocationScheduleConfig(empObj.companyId, empObj.location, settings);
+                  const satIncluded = (empObj.workingDays?.length ? empObj.workingDays : locCfg.workingDays).includes(6);
+                  return (
+                    <div className="text-[10px] text-zinc-500 mt-1">
+                      {locCfg.location}: {satIncluded ? 'Mon–Sat (incl. Sat)' : 'Mon–Fri (Sat/Sun off)'}
+                    </div>
+                  );
+                })()}
               </div>
               <div>
                 <label className="block font-medium mb-1">Present Days</label>
