@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useHrNotifications } from '../context/HrNotificationContext';
+import { useAvailability } from '../context/AvailabilityContext';
 import { useToast } from '../components/Toast';
 import { CameraCaptureModal } from '../components/CameraCaptureModal';
 import { SmartAttendanceRemindersCard } from '../components/SmartAttendanceRemindersCard';
@@ -130,6 +131,7 @@ function formatSubmissionTimestamp(ts: unknown, isoFallback?: string, timezone =
 export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) => void }) {
   const { employee, settings } = useAuth();
   const { refreshRegularizationState } = useHrNotifications();
+  const { refreshAttendanceOverlay } = useAvailability();
   const { showToast } = useToast();
 
   const mySchedule = useMemo(() => {
@@ -309,7 +311,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
       await punchOut({ employee, settings, recordId: myTodayRecord.id, ...payload });
       showToast('Punch-out recorded successfully.', 'success');
     }
-    await loadAll();
+    await Promise.all([loadAll(), refreshAttendanceOverlay()]);
   };
 
   const openPhotoInspector = async (rec: AttendanceRecord) => {
@@ -456,7 +458,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
       });
       showToast('Attendance record updated and logged in audit trail.', 'success');
       setEditModal(null);
-      await loadAll();
+      await Promise.all([loadAll(), refreshAttendanceOverlay()]);
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Failed to update attendance', 'error');
     } finally {

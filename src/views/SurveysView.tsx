@@ -553,13 +553,13 @@ export function SurveysView() {
     }
   }, [tab, canManage, selectedInsightSurveyId, loadInsights]);
 
-  if (!employee) return null;
-
-  const actorCompanyId = normalizeCompanyId(employee.companyId);
+  const actorCompanyId = employee ? normalizeCompanyId(employee.companyId) : 'talentgrade';
   const myParticipationMap = new Map(myParticipations.map((p) => [p.surveyId, p]));
   const myDraftMap = new Map(myDrafts.map((d) => [d.surveyId, d]));
 
-  const targetedSurveys = surveys.filter((s) => isEmployeeTargetedBySurvey(s, employee));
+  const targetedSurveys = employee
+    ? surveys.filter((s) => isEmployeeTargetedBySurvey(s, employee))
+    : [];
   const activeForMe = targetedSurveys.filter((s) => {
     const eff = resolveEffectiveSurveyStatus(s, todayIso);
     return eff === 'Active' && !myParticipationMap.has(s.id);
@@ -576,7 +576,7 @@ export function SurveysView() {
   };
 
   const handleSaveRunnerDraft = async () => {
-    if (!activeSurveyModal) return;
+    if (!activeSurveyModal || !employee) return;
     setSavingDraft(true);
     try {
       await saveSurveyDraft({
@@ -595,7 +595,7 @@ export function SurveysView() {
 
   const handleSubmitRunner = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeSurveyModal) return;
+    if (!activeSurveyModal || !employee) return;
     setSubmittingSurvey(true);
     try {
       await submitSurveyResponse({
@@ -642,7 +642,7 @@ export function SurveysView() {
         : ''
     );
     setBCompanyScope(
-      employee.role === 'super_admin'
+      employee?.role === 'super_admin'
         ? cloneNextPeriod?.companyScope || 'all'
         : actorCompanyId
     );
@@ -736,6 +736,7 @@ export function SurveysView() {
   };
 
   const handleSaveSurvey = async (publishNow: boolean) => {
+    if (!employee) return;
     setSavingBuilder(true);
     try {
       const targetStatus: SurveyStatus = publishNow ? 'Active' : 'Draft';
@@ -781,6 +782,7 @@ export function SurveysView() {
   };
 
   const handleStatusChange = async (s: SurveyDefinition, nextStatus: SurveyStatus) => {
+    if (!employee) return;
     try {
       await transitionSurveyStatus({
         survey: s,
@@ -822,8 +824,14 @@ export function SurveysView() {
     bTargetRoles,
   ]);
 
+  const manageableSurveys = useMemo(() => {
+    if (!employee) return [];
+    if (employee.role === 'super_admin') return surveys;
+    return surveys.filter((s) => s.companyScope === actorCompanyId);
+  }, [surveys, employee, actorCompanyId]);
+
   const managedSurveys = useMemo(() => {
-    return surveys.filter((s) => {
+    return manageableSurveys.filter((s) => {
       const eff = resolveEffectiveSurveyStatus(s, todayIso);
       if (statusFilter !== 'all' && eff !== statusFilter && s.status !== statusFilter) return false;
       if (companyFilter !== 'all' && s.companyScope !== companyFilter) return false;
@@ -840,7 +848,7 @@ export function SurveysView() {
       }
       return true;
     });
-  }, [surveys, todayIso, statusFilter, companyFilter, anonymityFilter, searchQuery]);
+  }, [manageableSurveys, todayIso, statusFilter, companyFilter, anonymityFilter, searchQuery]);
 
   const participationCountBySurvey = useMemo(() => {
     const map = new Map<string, number>();
@@ -898,7 +906,7 @@ export function SurveysView() {
 
   const pulseSeriesLatest = useMemo(() => {
     const map = new Map<string, SurveyDefinition>();
-    for (const s of surveys) {
+    for (const s of manageableSurveys) {
       if (!s.isPulse) continue;
       const key = s.seriesId || s.id;
       const prev = map.get(key);
@@ -907,7 +915,9 @@ export function SurveysView() {
       }
     }
     return Array.from(map.values());
-  }, [surveys]);
+  }, [manageableSurveys]);
+
+  if (!employee) return null;
 
   return (
     <div className="space-y-6">
@@ -970,7 +980,7 @@ export function SurveysView() {
               }`}
             >
               <ClipboardList className="w-3.5 h-3.5" />
-              Manage Surveys ({surveys.length})
+              Manage Surveys ({manageableSurveys.length})
             </button>
             <button
               type="button"
@@ -1153,18 +1163,18 @@ export function SurveysView() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
               <div className="text-xs text-zinc-500">Total Surveys</div>
-              <div className="text-2xl font-bold font-mono tabular-nums mt-1">{surveys.length}</div>
+              <div className="text-2xl font-bold font-mono tabular-nums mt-1">{manageableSurveys.length}</div>
             </div>
             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
               <div className="text-xs text-zinc-500">Active Now</div>
               <div className="text-2xl font-bold font-mono tabular-nums text-emerald-600 mt-1">
-                {surveys.filter((s) => resolveEffectiveSurveyStatus(s, todayIso) === 'Active').length}
+                {manageableSurveys.filter((s) => resolveEffectiveSurveyStatus(s, todayIso) === 'Active').length}
               </div>
             </div>
             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
               <div className="text-xs text-zinc-500">Anonymous Surveys</div>
               <div className="text-2xl font-bold font-mono tabular-nums mt-1">
-                {surveys.filter((s) => s.isAnonymous).length}
+                {manageableSurveys.filter((s) => s.isAnonymous).length}
               </div>
             </div>
             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">

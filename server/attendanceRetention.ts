@@ -89,6 +89,12 @@ export interface RetentionDocRecord extends Record<string, unknown> {
 export interface RetentionStoreAdapter {
   getDoc(collectionId: string, docId: string): Promise<RetentionDocRecord | null>;
   listDocs(collectionId: string, maxPages?: number): Promise<RetentionDocRecord[]>;
+  queryByField?(
+    collectionId: string,
+    fieldPath: string,
+    value: string,
+    limitCount?: number
+  ): Promise<RetentionDocRecord[]>;
   deleteDoc(collectionId: string, docId: string): Promise<void>;
   patchDoc(
     collectionId: string,
@@ -150,7 +156,38 @@ export function createFirestoreRestRetentionStore(params: {
         });
         if (resp.status === 404) break;
         if (!resp.ok) {
-          throw new Error(`Firestore LIST failed (${resp.status}) on ${collectionId}`);
+          if (resp.status === 403 && page === 0) {
+            const queryResp = await fetch(`${baseUrl}:runQuery`, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({
+                structuredQuery: {
+                  from: [{ collectionId }],
+                  limit: 2000,
+                },
+              }),
+            });
+            if (queryResp.ok) {
+              const rows = (await queryResp.json()) as {
+                document?: { name?: string; fields?: Record<string, FsValue> };
+              }[];
+              for (const row of rows) {
+                if (!row.document) continue;
+                const id = (row.document.name || '').split('/').pop() || '';
+                if (!id) continue;
+                const item: RetentionDocRecord = { id };
+                for (const [k, v] of Object.entries(row.document.fields || {})) {
+                  item[k] = decodeFsValue(v);
+                }
+                results.push(item);
+              }
+              return results;
+            }
+          }
+          const text = await resp.text().catch(() => '');
+          throw new Error(
+            `Firestore LIST failed (${resp.status}) on ${collectionId}${text ? `: ${text.slice(0, 180)}` : ''}`
+          );
         }
         const json = (await resp.json()) as {
           documents?: { name?: string; fields?: Record<string, FsValue> }[];
@@ -167,6 +204,52 @@ export function createFirestoreRestRetentionStore(params: {
         }
         if (!json.nextPageToken) break;
         pageToken = json.nextPageToken;
+      }
+      return results;
+    },
+
+    async queryByField(
+      collectionId: string,
+      fieldPath: string,
+      value: string,
+      limitCount = 2000
+    ): Promise<RetentionDocRecord[]> {
+      const resp = await fetch(`${baseUrl}:runQuery`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath },
+                op: 'EQUAL',
+                value: { stringValue: value },
+              },
+            },
+            limit: limitCount,
+          },
+        }),
+      });
+      if (!resp.ok) {
+        const text = await resp.text().catch(() => '');
+        throw new Error(
+          `Firestore QUERY failed (${resp.status}) on ${collectionId}${text ? `: ${text.slice(0, 180)}` : ''}`
+        );
+      }
+      const rows = (await resp.json()) as {
+        document?: { name?: string; fields?: Record<string, FsValue> };
+      }[];
+      const results: RetentionDocRecord[] = [];
+      for (const row of rows) {
+        if (!row.document) continue;
+        const id = (row.document.name || '').split('/').pop() || '';
+        if (!id) continue;
+        const item: RetentionDocRecord = { id };
+        for (const [k, v] of Object.entries(row.document.fields || {})) {
+          item[k] = decodeFsValue(v);
+        }
+        results.push(item);
       }
       return results;
     },
@@ -326,6 +409,65 @@ async function buildAssetReferenceSets(store: RetentionStoreAdapter): Promise<{
   };
 }
 
+async function loadCandidateRegularizationMediaAssets(params: {
+  store: RetentionStoreAdapter;
+  referencedCorrectionAssetIds: Set<string>;
+  excludedNonAttendanceAssetIds: Set<string>;
+}): Promise<RetentionDocRecord[]> {
+  const { store, referencedCorrectionAssetIds, excludedNonAttendanceAssetIds } = params;
+  if (!store.queryByField) {
+    return store.listDocs('mediaAssets');
+  }
+
+  const byId = new Map<string, RetentionDocRecord>();
+  let listError: unknown = null;
+
+  try {
+    const regAssets = await store.queryByField(
+      'mediaAssets',
+      'assetType',
+      'attendance_regularization_photo',
+      2000
+    );
+    for (const asset of regAssets) {
+      byId.set(asset.id, asset);
+    }
+  } catch (queryErr) {
+    try {
+      const allAssets = await store.listDocs('mediaAssets');
+      for (const asset of allAssets) {
+        byId.set(asset.id, asset);
+      }
+      return Array.from(byId.values());
+    } catch (err) {
+      listError = err || queryErr;
+    }
+  }
+
+  // Also load any legacy 'attachment' assets explicitly referenced by attendanceCorrections
+  const missingReferencedIds = Array.from(referencedCorrectionAssetIds).filter(
+    (id) => id && !excludedNonAttendanceAssetIds.has(id) && !byId.has(id)
+  );
+  const BATCH_SIZE = 10;
+  for (let i = 0; i < missingReferencedIds.length; i += BATCH_SIZE) {
+    const chunk = missingReferencedIds.slice(i, i + BATCH_SIZE);
+    const docs = await Promise.all(
+      chunk.map((assetId) => store.getDoc('mediaAssets', assetId).catch(() => null))
+    );
+    for (const doc of docs) {
+      if (doc) {
+        byId.set(doc.id, doc);
+      }
+    }
+  }
+
+  if (listError && byId.size === 0 && missingReferencedIds.length === 0) {
+    throw listError;
+  }
+
+  return Array.from(byId.values());
+}
+
 export async function getAttendancePhotoRetentionSummary(params: {
   store: RetentionStoreAdapter;
   nowMs?: number;
@@ -339,13 +481,18 @@ export async function getAttendancePhotoRetentionSummary(params: {
   const nowIso = new Date(nowMs).toISOString();
   const cutoffIso = new Date(computePhotoRetentionCutoffMs(nowMs, ATTENDANCE_PHOTO_RETENTION_DAYS)).toISOString();
 
-  const [existingStateRaw, attendancePhotos, mediaAssets, logsRaw, refData] = await Promise.all([
-    params.store.getDoc('attendancePhotoRetention', 'main').catch(() => null),
-    params.store.listDocs('attendancePhotos').catch(() => []),
-    params.store.listDocs('mediaAssets').catch(() => []),
+  const [existingStateRaw, attendancePhotos, logsRaw, refData] = await Promise.all([
+    params.store.getDoc('attendancePhotoRetention', 'main'),
+    params.store.listDocs('attendancePhotos'),
     params.store.listDocs('attendancePhotoCleanupLogs', 3).catch(() => []),
     buildAssetReferenceSets(params.store),
   ]);
+
+  const mediaAssets = await loadCandidateRegularizationMediaAssets({
+    store: params.store,
+    referencedCorrectionAssetIds: refData.sets.referencedCorrectionAssetIds,
+    excludedNonAttendanceAssetIds: refData.sets.excludedNonAttendanceAssetIds,
+  });
 
   let punchBytes = 0;
   let validPunchCount = 0;
@@ -445,6 +592,7 @@ export async function executeAttendancePhotoRetentionCleanup(params: {
   actorName: string;
   actorRole?: string;
 }): Promise<CleanupExecutionResult> {
+  const safeActorName = params.actorName.trim().slice(0, 120) || 'Super Admin';
   const nowMs = params.nowMs ?? Date.now();
   const nowIso = new Date(nowMs).toISOString();
   // Authoritative server 30-day retention rule — ignores any client overrides
@@ -478,12 +626,17 @@ export async function executeAttendancePhotoRetentionCleanup(params: {
     };
   }
 
-  const [attendancePhotos, attendanceRecords, mediaAssets, refData] = await Promise.all([
+  const [attendancePhotos, attendanceRecords, refData] = await Promise.all([
     params.store.listDocs('attendancePhotos'),
     params.store.listDocs('attendanceRecords'),
-    params.store.listDocs('mediaAssets'),
     buildAssetReferenceSets(params.store),
   ]);
+
+  const mediaAssets = await loadCandidateRegularizationMediaAssets({
+    store: params.store,
+    referencedCorrectionAssetIds: refData.sets.referencedCorrectionAssetIds,
+    excludedNonAttendanceAssetIds: refData.sets.excludedNonAttendanceAssetIds,
+  });
 
   const recordsById = new Map<string, RetentionDocRecord>();
   const recordsByPhotoId = new Map<string, { record: RetentionDocRecord; punchType: 'in' | 'out' }>();
@@ -619,7 +772,11 @@ export async function executeAttendancePhotoRetentionCleanup(params: {
   const failedIdSet = new Set(failedItems.map((f) => `${f.collection}:${f.id}`));
   const [remainingPunchDocs, remainingAssetDocs] = await Promise.all([
     params.store.listDocs('attendancePhotos').catch(() => attendancePhotos),
-    params.store.listDocs('mediaAssets').catch(() => mediaAssets),
+    loadCandidateRegularizationMediaAssets({
+      store: params.store,
+      referencedCorrectionAssetIds: refData.sets.referencedCorrectionAssetIds,
+      excludedNonAttendanceAssetIds: refData.sets.excludedNonAttendanceAssetIds,
+    }).catch(() => mediaAssets),
   ]);
 
   let remainingPunchCount = 0;
@@ -704,7 +861,7 @@ export async function executeAttendancePhotoRetentionCleanup(params: {
     status,
     lastRunMode: params.mode,
     lastTriggeredByUid: params.actorUid,
-    lastTriggeredByName: params.actorName.slice(0, 120),
+    lastTriggeredByName: safeActorName,
     lastErrorMessage: errorSummary,
   };
 
@@ -723,7 +880,7 @@ export async function executeAttendancePhotoRetentionCleanup(params: {
     status,
     lastRunMode: params.mode,
     lastTriggeredByUid: params.actorUid,
-    lastTriggeredByName: params.actorName.slice(0, 120),
+    lastTriggeredByName: safeActorName,
   };
   if (errorSummary) stateDocPayload.lastErrorMessage = errorSummary;
 
@@ -745,7 +902,7 @@ export async function executeAttendancePhotoRetentionCleanup(params: {
     remainingPhotosCount: remainingTotal,
     remainingStorageBytes: remainingBytes,
     triggeredByUid: params.actorUid,
-    triggeredByName: params.actorName.slice(0, 120),
+    triggeredByName: safeActorName,
     status,
     failedItems: failedItems.slice(0, 200),
   };
@@ -763,7 +920,7 @@ export async function executeAttendancePhotoRetentionCleanup(params: {
       auditId,
       {
         actorUid: params.actorUid,
-        actorName: params.actorName.slice(0, 120),
+        actorName: safeActorName,
         actorRole: params.actorRole || 'super_admin',
         action:
           params.mode === 'manual'

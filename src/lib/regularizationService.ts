@@ -601,7 +601,11 @@ export async function fetchHrNotifications(
     const queries = [
       query(collection(db, 'hrNotifications'), where('targetUid', '==', employee.uid)),
       query(collection(db, 'hrNotifications'), where('audienceType', '==', 'all_active')),
-      query(collection(db, 'hrNotifications'), where('targetCompanyId', '==', actorCompanyId)),
+      query(
+        collection(db, 'hrNotifications'),
+        where('audienceType', '==', 'company_all'),
+        where('targetCompanyId', '==', actorCompanyId)
+      ),
     ];
     if (employee.role === 'super_admin' || canApproveCorrections || canManagePromotions) {
       queries.push(

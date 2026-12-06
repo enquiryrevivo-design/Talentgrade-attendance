@@ -118,12 +118,27 @@ export async function fetchSurveysForActor(
     }
 
     if (actor.role === 'team_leader' && canManageSurveys) {
-      const snap = await getDocs(
-        query(collection(db, 'surveys'), where('companyScope', '==', actorCompanyId))
+      const [ownedSnap, publishedSnap] = await Promise.all([
+        getDocs(query(collection(db, 'surveys'), where('companyScope', '==', actorCompanyId))),
+        getDocs(
+          query(
+            collection(db, 'surveys'),
+            where('publishedCompanyScopes', 'array-contains', actorCompanyId)
+          )
+        ),
+      ]);
+      const merged = new Map<string, SurveyDefinition & { publishedCompanyScopes?: CompanyId[] }>();
+      for (const d of ownedSnap.docs) {
+        merged.set(d.id, { id: d.id, ...(d.data() as Omit<SurveyDefinition, 'id'>) });
+      }
+      for (const d of publishedSnap.docs) {
+        if (!merged.has(d.id)) {
+          merged.set(d.id, { id: d.id, ...(d.data() as Omit<SurveyDefinition, 'id'>) });
+        }
+      }
+      return Array.from(merged.values()).sort(
+        (a, b) => timestampToMs(b.createdAt) - timestampToMs(a.createdAt)
       );
-      return snap.docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<SurveyDefinition, 'id'>) }))
-        .sort((a, b) => timestampToMs(b.createdAt) - timestampToMs(a.createdAt));
     }
 
     const snap = await getDocs(
@@ -535,6 +550,8 @@ export async function syncSurveyDeadlineNotification(params: {
 
   const callerUid = auth.currentUser?.uid || params.actor.uid;
   const notifId = `hrn_srv_due_${params.survey.id}_${callerUid}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
+  const safeActorName = (params.actor.fullName || params.actor.email || 'Employee').slice(0, 120);
+  const safeDepartment = (params.actor.department || 'General').slice(0, 80);
   try {
     await setDoc(
       doc(db, 'hrNotifications', notifId),
@@ -546,8 +563,8 @@ export async function syncSurveyDeadlineNotification(params: {
         targetPage: 'surveys',
         requestId: params.survey.id,
         employeeId: params.actor.id,
-        employeeName: params.actor.fullName,
-        department: params.actor.department,
+        employeeName: safeActorName,
+        department: safeDepartment,
         deadlineDate: params.survey.endDate,
         title: `Survey Deadline Reminder: ${params.survey.title.slice(0, 100)}`,
         message:
@@ -555,7 +572,7 @@ export async function syncSurveyDeadlineNotification(params: {
             ? `Survey "${params.survey.title}" closes today (${params.survey.endDate}). Submit your feedback before closing.`
             : `Survey "${params.survey.title}" closes in ${diffDays} day${diffDays === 1 ? '' : 's'} (${params.survey.endDate}).`,
         actorUid: callerUid,
-        actorName: params.actor.fullName,
+        actorName: safeActorName,
         createdAt: serverTimestamp(),
       })
     );

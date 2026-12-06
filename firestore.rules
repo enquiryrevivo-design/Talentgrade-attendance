@@ -31,7 +31,7 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return hasVerifiedEmail() && request.auth.token.email == 'enquiry.revivo@gmail.com';
+      return hasVerifiedEmail() && request.auth.token.email is string && request.auth.token.email.lower() == 'enquiry.revivo@gmail.com';
     }
 
     function isSuperAdmin() {
@@ -1074,7 +1074,7 @@ service cloud.firestore {
         data.status in ['Initiated', 'Clearance In Progress', 'Pending Final Settlement', 'Cleared', 'Cancelled'] &&
         data.exitInterviewCompleted is bool &&
         isOptionalStringSize(data, 'exitInterviewNotes', 1200) &&
-        data.finalSettlementStatus in ['Pending', 'Processed', 'Settled'] &&
+        data.finalSettlementStatus in ['Pending', 'In Review', 'Processed', 'Settled'] &&
         data.completionPercentage is number && data.completionPercentage >= 0 && data.completionPercentage <= 100 &&
         (!( 'overrideCleared' in data ) || data.overrideCleared is bool) &&
         isOptionalStringSize(data, 'overrideReason', 500) &&
@@ -1120,8 +1120,8 @@ service cloud.firestore {
         isOptionalStringSize(data, 'assignedToUid', 128) &&
         isOptionalStringSize(data, 'assignedToName', 120) &&
         data.deadline is string && data.deadline.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
-        data.priority in ['High', 'Medium', 'Low'] &&
-        data.status in ['Pending', 'In Progress', 'Completed', 'Overdue'] &&
+        data.priority in ['Urgent', 'High', 'Medium', 'Low'] &&
+        data.status in ['Pending', 'In Progress', 'Completed', 'Blocked', 'Overdue'] &&
         isOptionalStringSize(data, 'comments', 600) &&
         isOptionalStringSize(data, 'attachmentAssetId', 128) &&
         isOptionalStringSize(data, 'attachmentFileName', 160) &&
@@ -1372,6 +1372,43 @@ service cloud.firestore {
         data.viewedAt == request.time;
     }
 
+    function isValidEmployeeAvailability(data) {
+      return data.keys().hasAll([
+          'employeeId', 'employeeUid', 'companyId', 'employeeCode', 'fullName',
+          'department', 'designation', 'role', 'status', 'customMessage',
+          'expiryPreset', 'source', 'manualOverrideActive', 'updatedAtIso', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'employeeId', 'employeeUid', 'companyId', 'employeeCode', 'fullName',
+          'department', 'designation', 'managerUid', 'managerName', 'role',
+          'profilePhotoAssetId', 'status', 'customMessage', 'expiryPreset',
+          'expiresAtIso', 'source', 'manualOverrideActive',
+          'approvedLeaveFrom', 'approvedLeaveTo', 'updatedAtIso', 'lastSeenAtIso', 'updatedAt'
+        ]) &&
+        isStringSize(data.employeeId, 1, 128) &&
+        data.employeeUid is string && data.employeeUid.size() <= 128 &&
+        data.companyId in ['talentgrade', 'mygrade'] &&
+        isStringSize(data.employeeCode, 1, 40) &&
+        isStringSize(data.fullName, 1, 120) &&
+        isStringSize(data.department, 1, 80) &&
+        isStringSize(data.designation, 1, 80) &&
+        isOptionalStringSize(data, 'managerUid', 128) &&
+        isOptionalStringSize(data, 'managerName', 120) &&
+        data.role in ['super_admin', 'team_leader', 'employee'] &&
+        isOptionalStringSize(data, 'profilePhotoAssetId', 128) &&
+        data.status in ['Available', 'Busy', 'Away', 'Do Not Disturb', 'In a Meeting', 'Working Remotely', 'Offline'] &&
+        data.customMessage is string && data.customMessage.size() <= 100 &&
+        data.expiryPreset in ['30m', '1h', '2h', 'end_of_day', 'manual'] &&
+        isOptionalStringSize(data, 'expiresAtIso', 40) &&
+        data.source in ['manual', 'punch_in', 'punch_out', 'leave', 'system'] &&
+        data.manualOverrideActive is bool &&
+        isOptionalStringSize(data, 'approvedLeaveFrom', 10) &&
+        isOptionalStringSize(data, 'approvedLeaveTo', 10) &&
+        isStringSize(data.updatedAtIso, 10, 40) &&
+        isOptionalStringSize(data, 'lastSeenAtIso', 40) &&
+        data.updatedAt == request.time;
+    }
+
     // --- Collection Rules ---
 
     match /test/{docId} {
@@ -1412,7 +1449,12 @@ service cloud.firestore {
       );
       allow update: if isValidId(uid) && isValidRoleEntry(incoming()) && (
         isSuperAdmin() ||
-        (isBootstrappedAdmin() && uid == request.auth.uid && incoming().role == 'super_admin')
+        (isBootstrappedAdmin() && uid == request.auth.uid && incoming().role == 'super_admin') ||
+        (hasAuth() && uid == request.auth.uid &&
+          exists(/databases/$(database)/documents/employees/$(incoming().employeeId)) &&
+          get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.get('uid', '') == request.auth.uid &&
+          get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.role == incoming().role &&
+          get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.status == incoming().status)
       );
       allow delete: if isSuperAdmin() && isValidId(uid);
     }
@@ -1436,15 +1478,15 @@ service cloud.firestore {
       );
       allow list: if hasAuth() && (
         isBootstrappedAdmin() ||
-        resource.data.uid == request.auth.uid ||
-        (hasVerifiedEmail() && resource.data.email == request.auth.token.email) ||
-        resource.data.managerUid == request.auth.uid ||
         isSuperAdmin() ||
         hasLeaderPermission('canViewAllEmployees') ||
         hasLeaderPermission('canManageSurveys') ||
         hasLeaderPermission('canManageLifecycle') ||
         hasLeaderPermission('canManagePromotions') ||
-        hasLeaderPermission('canPostAnnouncements')
+        hasLeaderPermission('canPostAnnouncements') ||
+        resource.data.uid == request.auth.uid ||
+        (hasVerifiedEmail() && resource.data.email == request.auth.token.email) ||
+        resource.data.managerUid == request.auth.uid
       );
       allow create: if isValidId(employeeId) && isValidEmployee(incoming()) && incoming().createdAt == request.time && (
         isSuperAdmin() ||
@@ -1509,10 +1551,10 @@ service cloud.firestore {
       );
       allow list: if hasAuth() && (
         isBootstrappedAdmin() ||
-        resource.data.employeeUid == request.auth.uid ||
-        resource.data.managerUid == request.auth.uid ||
         isSuperAdmin() ||
-        hasLeaderPermission('canViewAllEmployees')
+        hasLeaderPermission('canViewAllEmployees') ||
+        resource.data.employeeUid == request.auth.uid ||
+        resource.data.managerUid == request.auth.uid
       );
       allow create: if isValidId(recordId) && isValidAttendanceRecord(incoming()) && incoming().createdAt == request.time && (
         isSuperAdmin() ||
@@ -1554,9 +1596,9 @@ service cloud.firestore {
       );
       allow list: if hasAuth() && (
         isBootstrappedAdmin() ||
-        resource.data.employeeUid == request.auth.uid ||
         isSuperAdmin() ||
-        isTeamLeader()
+        isTeamLeader() ||
+        resource.data.employeeUid == request.auth.uid
       );
       allow create: if isValidId(photoId) && isValidAttendancePhoto(incoming()) && isActiveEmployee() &&
         (incoming().employeeUid == request.auth.uid || isSuperAdmin());
@@ -1591,10 +1633,10 @@ service cloud.firestore {
         resource.data.assetType == 'announcement_attachment' ||
         (resource.data.assetType in ['onboarding_document', 'lifecycle_attachment'] &&
           hasLeaderPermission('canManageLifecycle') &&
-          resource.data.companyId == getCallerCompanyId()) ||
+          resource.data.get('companyId', 'talentgrade') == getCallerCompanyId()) ||
         (resource.data.assetType == 'promotion_document' &&
           hasLeaderPermission('canManagePromotions') &&
-          resource.data.companyId == getCallerCompanyId()) ||
+          resource.data.get('companyId', 'talentgrade') == getCallerCompanyId()) ||
         (!(resource.data.assetType in ['onboarding_document', 'lifecycle_attachment', 'promotion_document']) && isTeamLeader())
       );
       allow create: if isValidId(assetId) && isValidMediaAsset(incoming()) && isActiveEmployee() &&
@@ -1712,10 +1754,10 @@ service cloud.firestore {
       );
       allow list: if hasAuth() && (
         isBootstrappedAdmin() ||
-        resource.data.employeeUid == request.auth.uid ||
-        resource.data.managerUid == request.auth.uid ||
         isSuperAdmin() ||
-        isTeamLeader()
+        isTeamLeader() ||
+        resource.data.employeeUid == request.auth.uid ||
+        resource.data.managerUid == request.auth.uid
       );
       allow create: if isValidId(leaveId) && isValidLeaveApplication(incoming()) &&
         incoming().createdAt == request.time &&
@@ -2518,6 +2560,51 @@ service cloud.firestore {
       allow list: if isBootstrappedAdmin() || isSuperAdmin();
       allow create: if isSuperAdmin() && isValidId(logId) && isValidAttendancePhotoCleanupLog(incoming());
       allow update, delete: if false;
+    }
+
+    match /employeeAvailability/{employeeId} {
+      allow get: if hasAuth() && isValidId(employeeId) && (
+        isSuperAdmin() ||
+        (isActiveEmployee() && resource == null) ||
+        (resource != null && isActiveEmployee() && (
+          existing().employeeUid == request.auth.uid ||
+          (existing().companyId == getCallerCompanyId() && (
+            !isTeamLeader() ||
+            hasLeaderPermission('canViewAllEmployees') ||
+            existing().get('managerUid', '') == request.auth.uid
+          ))
+        ))
+      );
+      allow list: if hasAuth() && (
+        isBootstrappedAdmin() ||
+        isSuperAdmin() ||
+        resource.data.employeeUid == request.auth.uid ||
+        (isActiveEmployee() && resource.data.companyId == getCallerCompanyId() && (
+          !isTeamLeader() ||
+          hasLeaderPermission('canViewAllEmployees') ||
+          resource.data.managerUid == request.auth.uid
+        ))
+      );
+      allow create: if isValidId(employeeId) &&
+        isValidEmployeeAvailability(incoming()) &&
+        isActiveEmployee() && (
+          (incoming().employeeUid == request.auth.uid && incoming().companyId == getCallerCompanyId()) ||
+          ((isSuperAdmin() || hasLeaderPermission('canApproveLeaves')) &&
+            incoming().status == 'Offline' &&
+            incoming().customMessage == '' &&
+            incoming().manualOverrideActive == false)
+        );
+      allow update: if isValidId(employeeId) &&
+        isValidEmployeeAvailability(incoming()) &&
+        isActiveEmployee() && (
+          (existing().employeeUid == request.auth.uid &&
+            incoming().employeeUid == existing().employeeUid &&
+            incoming().employeeId == existing().employeeId &&
+            incoming().companyId == existing().companyId) ||
+          ((isSuperAdmin() || (hasLeaderPermission('canApproveLeaves') && existing().companyId == getCallerCompanyId())) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['approvedLeaveFrom', 'approvedLeaveTo', 'updatedAt']))
+        );
+      allow delete: if isSuperAdmin() && isValidId(employeeId);
     }
   }
 }

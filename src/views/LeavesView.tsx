@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
+import { useAvailability } from '../context/AvailabilityContext';
 import {
   Department,
   Employee,
@@ -85,6 +86,7 @@ function formatEntryTypeLabel(entryType: LeaveLedgerEntry['entryType']): string 
 export function LeavesView() {
   const { employee, settings, refreshSession } = useAuth();
   const { showToast } = useToast();
+  const { refreshAttendanceOverlay } = useAvailability();
 
   const myTz = useMemo(() => {
     if (!employee || !settings) return 'Asia/Kolkata';
@@ -340,8 +342,7 @@ export function LeavesView() {
         actor: employee,
       });
       showToast(`Leave request ${decision.toLowerCase()}.`, 'success');
-      await loadData();
-      await refreshSession();
+      await Promise.all([loadData(), refreshSession(), refreshAttendanceOverlay()]);
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Action failed', 'error');
     }

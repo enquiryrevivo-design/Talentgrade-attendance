@@ -24,10 +24,13 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useHrNotifications } from '../context/HrNotificationContext';
+import { useAvailability } from '../context/AvailabilityContext';
 import { useToast } from '../components/Toast';
 import { CameraCaptureModal } from '../components/CameraCaptureModal';
 import { CelebrationsWidget } from '../components/CelebrationsWidget';
 import { WorkingHoursAnalytics } from '../components/WorkingHoursAnalytics';
+import { AvailabilityBadge } from '../components/AvailabilityBadge';
+import { StatusSelectorPopover } from '../components/StatusSelectorPopover';
 import {
   AppPage,
   AttendanceRecord,
@@ -78,6 +81,13 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
     canReviewRegularizations,
     refreshRegularizationState,
   } = useHrNotifications();
+  const {
+    visibleRecords: visibleAvailability,
+    resolvedByEmployeeId,
+    nowMs: availNowMs,
+    refreshAttendanceOverlay,
+    getResolvedForEmployee,
+  } = useAvailability();
   const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -262,7 +272,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         'success'
       );
     }
-    await loadData();
+    await Promise.all([loadData(), refreshAttendanceOverlay()]);
   };
 
   const handleDownloadPayslip = async (payslip: PayrollRecord) => {
@@ -305,8 +315,8 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
 
   return (
     <div className="space-y-6">
-      {/* Greeting Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      {/* Greeting Header + Personal Availability Status Selector */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
             {formattedTodayHeader} · {employee.department} · {schedule.location} ({schedule.timezone})
@@ -315,8 +325,11 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             {greeting}, {employee.fullName.split(' ')[0]}
           </h1>
         </div>
-        <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
-          Schedule: {schedule.officeStartTime} – {schedule.officeEndTime} ({schedule.gracePeriodMinutes}m grace)
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusSelectorPopover variant="card" dropdownDirection="down" align="right" />
+          <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums hidden xl:block">
+            Schedule: {schedule.officeStartTime} – {schedule.officeEndTime} ({schedule.gracePeriodMinutes}m grace)
+          </div>
         </div>
       </div>
 
@@ -647,6 +660,73 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
           )}
         </section>
       )}
+
+      {/* LIVE TEAM AVAILABILITY SUMMARY (VISIBLE ON EVERY DASHBOARD) */}
+      {(() => {
+        const teamRoster =
+          employee.role === 'team_leader'
+            ? visibleAvailability.filter((r) => r.managerUid === employee.uid || r.employeeUid === employee.uid)
+            : visibleAvailability;
+        const rosterToDisplay = teamRoster.length > 0 ? teamRoster : visibleAvailability;
+        const availCount = rosterToDisplay.filter(
+          (r) => resolvedByEmployeeId[r.employeeId]?.effectiveStatus === 'Available'
+        ).length;
+        const busyCount = rosterToDisplay.filter((r) => {
+          const st = resolvedByEmployeeId[r.employeeId]?.effectiveStatus;
+          return st === 'Busy' || st === 'In a Meeting' || st === 'Do Not Disturb';
+        }).length;
+        const remoteCount = rosterToDisplay.filter(
+          (r) => resolvedByEmployeeId[r.employeeId]?.effectiveStatus === 'Working Remotely'
+        ).length;
+        const previewRoster = rosterToDisplay.slice(0, 5);
+
+        return (
+          <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-display font-semibold text-zinc-950 dark:text-zinc-100">
+                  {employee.role === 'team_leader' ? 'Team Availability Snapshot' : 'Team Availability'}
+                </h2>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums mt-0.5">
+                  {availCount} Available · {busyCount} Occupied · {remoteCount} Remote ({rosterToDisplay.length} visible)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('availability')}
+                className="group min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold hover:border-[#B5121B] transition-colors"
+              >
+                <span>Open Team Availability</span>
+                <ChevronRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+              </button>
+            </div>
+
+            {previewRoster.length > 0 && (
+              <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                {previewRoster.map((rec) => {
+                  const res = getResolvedForEmployee({ id: rec.employeeId, uid: rec.employeeUid });
+                  return (
+                    <div
+                      key={rec.employeeId}
+                      className="px-3 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60 space-y-1 min-w-0"
+                    >
+                      <div className="text-xs font-semibold text-zinc-950 dark:text-zinc-100 truncate">
+                        {rec.fullName}
+                      </div>
+                      <AvailabilityBadge
+                        resolved={res}
+                        nowMs={availNowMs}
+                        size="xs"
+                        showMessage
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {/* CELEBRATIONS WIDGET */}
       <CelebrationsWidget onNavigate={onNavigate} />

@@ -291,22 +291,24 @@ export function LifecycleView() {
     }
   }, [canManageLifecycle, tab]);
 
-  if (!employee) return null;
-
-  const actorCompanyId = normalizeCompanyId(employee.companyId);
+  const actorCompanyId = employee ? normalizeCompanyId(employee.companyId) : 'talentgrade';
 
   const selectedOnboarding = onboardings.find((o) => o.id === selectedOnboardingId) || null;
   const selectedOffboarding = offboardings.find((o) => o.id === selectedOffboardingId) || null;
 
-  const myOnboarding = onboardings.find((o) => o.employeeUid === employee.uid) || null;
-  const myOffboarding = offboardings.find((o) => o.employeeUid === employee.uid) || null;
-  const myAssignedTasks = tasks.filter(
-    (t) =>
-      t.assignedToUid === employee.uid ||
-      (t.assignedToRole === 'employee' && t.employeeUid === employee.uid)
-  );
-  const myDocs = documents.filter((d) => d.employeeUid === employee.uid);
-  const myAssetsClearance = computeEmployeeAssetClearance(employee.id, assignments, assets);
+  const myOnboarding = employee ? onboardings.find((o) => o.employeeUid === employee.uid) || null : null;
+  const myOffboarding = employee ? offboardings.find((o) => o.employeeUid === employee.uid) || null : null;
+  const myAssignedTasks = employee
+    ? tasks.filter(
+        (t) =>
+          t.assignedToUid === employee.uid ||
+          (t.assignedToRole === 'employee' && t.employeeUid === employee.uid)
+      )
+    : [];
+  const myDocs = employee ? documents.filter((d) => d.employeeUid === employee.uid) : [];
+  const myAssetsClearance = employee
+    ? computeEmployeeAssetClearance(employee.id, assignments, assets)
+    : computeEmployeeAssetClearance('', [], []);
 
   const overdueTasksCount = useMemo(
     () => tasks.filter((t) => isLifecycleTaskOverdue(t, todayIso)).length,
@@ -314,6 +316,7 @@ export function LifecycleView() {
   );
 
   const eligibleEmployeesForAction = useMemo(() => {
+    if (!employee) return [];
     return employees.filter((e) => {
       if (e.status !== 'Active') return false;
       if (employee.role !== 'super_admin' && normalizeCompanyId(e.companyId) !== actorCompanyId) {
@@ -321,7 +324,7 @@ export function LifecycleView() {
       }
       return true;
     });
-  }, [employees, employee.role, actorCompanyId]);
+  }, [employees, employee, actorCompanyId]);
 
   const coordinatorsList = useMemo(() => {
     return employees.filter(
@@ -332,6 +335,7 @@ export function LifecycleView() {
   }, [employees]);
 
   const openStartOnboardingModal = () => {
+    if (!employee) return;
     const first = eligibleEmployeesForAction[0];
     setObEmpId(first?.id || '');
     setObJoiningDate(first?.joiningDate || todayIso);
@@ -346,6 +350,7 @@ export function LifecycleView() {
   };
 
   const openInitiateOffboardingModal = () => {
+    if (!employee) return;
     const first = eligibleEmployeesForAction[0];
     setOffEmpId(first?.id || '');
     setOffExitType('Resignation');
@@ -360,6 +365,7 @@ export function LifecycleView() {
 
   const handleStartOnboardingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!employee) return;
     const target = employees.find((x) => x.id === obEmpId);
     if (!target) {
       showToast('Select an employee for onboarding.', 'error');
@@ -398,6 +404,7 @@ export function LifecycleView() {
 
   const handleStartOffboardingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!employee) return;
     const target = employees.find((x) => x.id === offEmpId);
     if (!target) {
       showToast('Select an employee for offboarding.', 'error');
@@ -439,6 +446,7 @@ export function LifecycleView() {
   };
 
   const handleQuickTaskStatus = async (task: LifecycleTask, nextStatus: LifecycleTaskStatus) => {
+    if (!employee) return;
     try {
       await updateLifecycleTask({
         task,
@@ -472,7 +480,7 @@ export function LifecycleView() {
 
   const handleSaveTaskModal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingTask) return;
+    if (!editingTask || !employee) return;
     const nextAssignee = employees.find((x) => x.uid === taskAssigneeDraft);
     try {
       await updateLifecycleTask({
@@ -499,6 +507,7 @@ export function LifecycleView() {
     workflowType: 'onboarding' | 'offboarding',
     record: OnboardingRecord | OffboardingRecord
   ) => {
+    if (!employee) return;
     if (!newTaskTitle.trim() || !newTaskDeadline) {
       showToast('Provide task title and deadline.', 'error');
       return;
@@ -542,7 +551,7 @@ export function LifecycleView() {
   };
 
   const handleSubmitUploadedDoc = async () => {
-    if (!uploadingDocTarget || !docUploadAttachment?.assetId) return;
+    if (!uploadingDocTarget || !docUploadAttachment?.assetId || !employee) return;
     try {
       await uploadOnboardingDocument({
         documentRequest: uploadingDocTarget,
@@ -562,6 +571,7 @@ export function LifecycleView() {
   };
 
   const handleApproveDoc = async (docReq: EmployeeDocumentRequest) => {
+    if (!employee) return;
     try {
       await reviewOnboardingDocument({
         documentRequest: docReq,
@@ -579,7 +589,7 @@ export function LifecycleView() {
 
   const handleRejectDocSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rejectDocTarget) return;
+    if (!rejectDocTarget || !employee) return;
     try {
       await reviewOnboardingDocument({
         documentRequest: rejectDocTarget,
@@ -598,6 +608,7 @@ export function LifecycleView() {
   };
 
   const handleAllocateAssetInOnboarding = async (ob: OnboardingRecord) => {
+    if (!employee) return;
     if (!allocAssetId) {
       showToast('Select an available asset to allocate.', 'error');
       return;
@@ -628,7 +639,7 @@ export function LifecycleView() {
 
   const handleProcessAssetReturn = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!returnTargetAsg) return;
+    if (!returnTargetAsg || !employee) return;
     try {
       await returnAssignedAsset({
         assignmentId: returnTargetAsg.id,
@@ -650,7 +661,7 @@ export function LifecycleView() {
 
   const handleCompleteClearance = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clearanceModalRecord) return;
+    if (!clearanceModalRecord || !employee) return;
     const recTasks = tasks.filter((t) => t.recordId === clearanceModalRecord.id);
     setProcessingClearance(true);
     try {
@@ -753,6 +764,8 @@ export function LifecycleView() {
       lostAssetsCount: ac.lostAssets.length,
     });
   }, [clearanceModalRecord, tasks, assignments, assets]);
+
+  if (!employee) return null;
 
   return (
     <div className="space-y-6">

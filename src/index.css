@@ -247,3 +247,108 @@
   }
 }
 
+/* -------------------------------------------------------------------------- */
+/* Minimal Custom Scrollbars (Light & Dark Mode)                              */
+/* -------------------------------------------------------------------------- */
+
+:root {
+  color-scheme: light;
+  --tg-sb-track: rgba(244, 244, 245, 0.85);
+  --tg-sb-thumb: rgba(113, 113, 122, 0.36);
+  --tg-sb-thumb-hover: rgba(82, 82, 91, 0.62);
+  --tg-sb-thumb-active: rgba(63, 63, 70, 0.78);
+  --tg-sb-sidebar-track: transparent;
+  --tg-sb-sidebar-thumb: rgba(113, 113, 122, 0.24);
+  --tg-sb-sidebar-thumb-hover: rgba(82, 82, 91, 0.46);
+}
+
+html.dark {
+  color-scheme: dark;
+  --tg-sb-track: rgba(24, 24, 27, 0.55);
+  --tg-sb-thumb: rgba(161, 161, 170, 0.28);
+  --tg-sb-thumb-hover: rgba(161, 161, 170, 0.48);
+  --tg-sb-thumb-active: rgba(212, 212, 216, 0.62);
+  --tg-sb-sidebar-track: transparent;
+  --tg-sb-sidebar-thumb: rgba(161, 161, 170, 0.2);
+  --tg-sb-sidebar-thumb-hover: rgba(161, 161, 170, 0.4);
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--tg-sb-track);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--tg-sb-thumb);
+  border-radius: 9999px;
+  border: 1.5px solid transparent;
+  background-clip: content-box;
+  transition: background-color 180ms ease;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--tg-sb-thumb-hover);
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background-color: var(--tg-sb-thumb-active);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Extra-subtle sidebar scrolling area */
+.tg-sidebar-scroll {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.tg-sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.tg-sidebar-scroll::-webkit-scrollbar-track {
+  background: var(--tg-sb-sidebar-track);
+}
+
+.tg-sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--tg-sb-sidebar-thumb);
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-clip: content-box;
+  transition: background-color 180ms ease;
+}
+
+.tg-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--tg-sb-sidebar-thumb-hover);
+}
+
+/* Standard scrollbar fallback for engines without ::-webkit-scrollbar (e.g. Firefox) */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--tg-sb-thumb) var(--tg-sb-track);
+  }
+
+  .tg-sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--tg-sb-sidebar-thumb) transparent;
+  }
+}

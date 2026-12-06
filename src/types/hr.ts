@@ -241,6 +241,36 @@ export {
   type AttendancePhotoRetentionStatus,
 } from '../../shared/attendancePhotoRetention';
 
+export {
+  AVAILABILITY_EXPIRY_OPTIONS,
+  AVAILABILITY_MANUAL_STATUSES,
+  AVAILABILITY_STATUS_META,
+  MAX_AVAILABILITY_MESSAGE_LENGTH,
+  buildAvailabilityRecordFromEmployee,
+  computeAvailabilityExpiresAtIso,
+  computePunchInAvailabilityState,
+  computePunchOutAvailabilityState,
+  filterVisibleAvailabilityRecords,
+  formatAvailabilityExpiryRemaining,
+  formatAvailabilityLastUpdated,
+  hasActiveManualStatus,
+  isApprovedLeaveOnDate,
+  isValidAvailabilityStatus,
+  isValidExpiryPreset,
+  resolveEffectiveAvailability,
+  shouldPersistExpiredAvailabilityReset,
+  validateAvailabilityUpdateInput,
+  type AvailabilityAttendanceRef,
+  type AvailabilityEmployeeRef,
+  type AvailabilityExpiryPreset,
+  type AvailabilitySource,
+  type AvailabilityStatus,
+  type AvailabilityStatusMeta,
+  type EffectiveAvailabilityStatus,
+  type EmployeeAvailabilityRecord,
+  type ResolvedAvailability,
+} from '../../shared/availabilityEngine';
+
 import type { CompanyId, CompanyProfileConfig, SupportedCurrency } from '../../shared/companyConfig';
 import type { LeavePolicyConfig, LeaveType } from '../../shared/leaveAccrualEngine';
 import type {
@@ -843,6 +873,7 @@ export interface AssetAssignment {
 export type AppPage =
   | 'dashboard'
   | 'attendance'
+  | 'availability'
   | 'leaves'
   | 'expenses'
   | 'assets'

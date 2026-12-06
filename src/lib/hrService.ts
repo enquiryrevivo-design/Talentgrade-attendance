@@ -81,6 +81,11 @@ import {
   DEFAULT_ATTENDANCE_REMINDER_SETTINGS,
   normalizeAttendanceReminderSettings,
 } from '../../shared/attendanceReminderEngine';
+import {
+  syncApprovedLeaveDatesOnAvailability,
+  syncPunchInAvailability,
+  syncPunchOutAvailability,
+} from './availabilityService';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'enquiry.revivo@gmail.com';
 
@@ -653,11 +658,20 @@ export async function resolveEmployeeSession(user: User): Promise<{
       };
     }
 
-    const roleSnap = await getDoc(doc(db, 'roles', user.uid));
-    if (!roleSnap.exists()) {
-      await setDoc(doc(db, 'roles', user.uid), {
+    const roleRef = doc(db, 'roles', user.uid);
+    const roleSnap = await getDoc(roleRef);
+    const expectedRoleEmail = (email || emp.email || '').trim().toLowerCase().slice(0, 120);
+    const roleData = roleSnap.exists() ? roleSnap.data() : null;
+    if (
+      !roleData ||
+      roleData.role !== emp.role ||
+      roleData.status !== emp.status ||
+      roleData.employeeId !== emp.id ||
+      roleData.email !== expectedRoleEmail
+    ) {
+      await setDoc(roleRef, {
         uid: user.uid,
-        email: email || emp.email,
+        email: expectedRoleEmail,
         role: emp.role,
         employeeId: emp.id,
         status: emp.status,
@@ -1715,6 +1729,12 @@ export async function punchIn(params: {
       return { id: recordId, ...(payload as Omit<AttendanceRecord, 'id'>) };
     });
 
+    await syncPunchInAvailability({
+      employee: params.employee,
+      nowMs: serverClock.epochMs,
+      nowIso: serverClock.iso,
+    });
+
     return createdRecord;
   } catch (err) {
     if (err instanceof Error && err.message.includes('already punched in')) throw err;
@@ -1800,6 +1820,11 @@ export async function punchOut(params: {
         workingMinutes,
         status: nextStatus,
       };
+    });
+
+    await syncPunchOutAvailability({
+      employee: params.employee,
+      nowIso: serverClock.iso,
     });
 
     return updatedRecord;
@@ -2242,6 +2267,8 @@ export async function reviewLeaveApplication(params: {
   actor: Employee;
 }): Promise<void> {
   const actorUid = auth.currentUser?.uid || params.actor.uid;
+  let targetEmpFromTx: Employee | null = null;
+  let leaveRangeFromTx: { startDate: string; endDate: string } | null = null;
   try {
     await runTransaction(db, async (tx) => {
       const leaveRef = doc(db, 'leaveApplications', params.leave.id);
@@ -2252,7 +2279,9 @@ export async function reviewLeaveApplication(params: {
       const empRef = doc(db, 'employees', current.employeeId);
       const empSnap = await tx.get(empRef);
       if (!empSnap.exists()) throw new Error('Employee record not found');
-      const emp = empSnap.data() as Employee;
+      const emp = { id: empSnap.id, ...(empSnap.data() as Omit<Employee, 'id'>) } as Employee;
+      targetEmpFromTx = emp;
+      leaveRangeFromTx = { startDate: current.startDate, endDate: current.endDate };
 
       // Perform all reads BEFORE any writes in the Firestore transaction
       const dedId = `ded_${params.leave.id}`.replace(/[^a-zA-Z0-9_-]/g, '');
@@ -2451,6 +2480,22 @@ export async function reviewLeaveApplication(params: {
         }));
       }
     });
+
+    if (targetEmpFromTx && leaveRangeFromTx) {
+      if (params.decision === 'Approved') {
+        await syncApprovedLeaveDatesOnAvailability({
+          targetEmployee: targetEmpFromTx,
+          approvedLeaveFrom: (leaveRangeFromTx as { startDate: string; endDate: string }).startDate,
+          approvedLeaveTo: (leaveRangeFromTx as { startDate: string; endDate: string }).endDate,
+        });
+      } else if (params.decision === 'Cancelled') {
+        await syncApprovedLeaveDatesOnAvailability({
+          targetEmployee: targetEmpFromTx,
+          approvedLeaveFrom: '',
+          approvedLeaveTo: '',
+        });
+      }
+    }
 
     await writeAuditLog({
       actor: params.actor,

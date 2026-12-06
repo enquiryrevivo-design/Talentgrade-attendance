@@ -1097,7 +1097,7 @@
         "status": { "type": "string", "enum": ["Initiated", "Clearance In Progress", "Pending Final Settlement", "Cleared", "Cancelled"] },
         "exitInterviewCompleted": { "type": "boolean" },
         "exitInterviewNotes": { "type": "string", "maxLength": 1200 },
-        "finalSettlementStatus": { "type": "string", "enum": ["Pending", "Processed", "Settled"] },
+        "finalSettlementStatus": { "type": "string", "enum": ["Pending", "In Review", "Processed", "Settled"] },
         "completionPercentage": { "type": "number" },
         "overrideCleared": { "type": "boolean" },
         "overrideReason": { "type": "string", "maxLength": 500 },
@@ -1157,8 +1157,8 @@
         "assignedToUid": { "type": "string", "maxLength": 128 },
         "assignedToName": { "type": "string", "maxLength": 120 },
         "deadline": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-        "priority": { "type": "string", "enum": ["High", "Medium", "Low"] },
-        "status": { "type": "string", "enum": ["Pending", "In Progress", "Completed", "Overdue"] },
+        "priority": { "type": "string", "enum": ["Urgent", "High", "Medium", "Low"] },
+        "status": { "type": "string", "enum": ["Pending", "In Progress", "Completed", "Blocked", "Overdue"] },
         "comments": { "type": "string", "maxLength": 600 },
         "attachmentAssetId": { "type": "string", "maxLength": 128 },
         "attachmentFileName": { "type": "string", "maxLength": 160 },
@@ -1560,6 +1560,55 @@
         "failedItems",
         "createdAt"
       ]
+    },
+    "EmployeeAvailability": {
+      "title": "EmployeeAvailability",
+      "description": "Real-time employee availability status, custom message, and expiry configuration isolated from sensitive PII.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeUid": { "type": "string", "maxLength": 128 },
+        "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
+        "employeeCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "managerUid": { "type": "string", "maxLength": 128 },
+        "managerName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "team_leader", "employee"] },
+        "profilePhotoAssetId": { "type": "string", "maxLength": 128 },
+        "status": {
+          "type": "string",
+          "enum": ["Available", "Busy", "Away", "Do Not Disturb", "In a Meeting", "Working Remotely", "Offline"]
+        },
+        "customMessage": { "type": "string", "maxLength": 100 },
+        "expiryPreset": { "type": "string", "enum": ["30m", "1h", "2h", "end_of_day", "manual"] },
+        "expiresAtIso": { "type": "string", "maxLength": 40 },
+        "source": { "type": "string", "enum": ["manual", "punch_in", "punch_out", "leave", "system"] },
+        "manualOverrideActive": { "type": "boolean" },
+        "approvedLeaveFrom": { "type": "string", "maxLength": 10 },
+        "approvedLeaveTo": { "type": "string", "maxLength": 10 },
+        "updatedAtIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "lastSeenAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "employeeId",
+        "employeeUid",
+        "companyId",
+        "employeeCode",
+        "fullName",
+        "department",
+        "designation",
+        "role",
+        "status",
+        "customMessage",
+        "expiryPreset",
+        "source",
+        "manualOverrideActive",
+        "updatedAtIso",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1718,6 +1767,10 @@
     "/attendancePhotoCleanupLogs/{logId}": {
       "schema": { "$ref": "#/entities/AttendancePhotoCleanupLog" },
       "description": "Immutable execution logs for automatic and manual attendance photo cleanups."
+    },
+    "/employeeAvailability/{employeeId}": {
+      "schema": { "$ref": "#/entities/EmployeeAvailability" },
+      "description": "Real-time employee availability status, custom message, and expiry state."
     }
   }
 }

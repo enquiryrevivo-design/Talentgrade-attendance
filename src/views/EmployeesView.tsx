@@ -36,6 +36,7 @@ import {
 import { CompanyBadge } from '../components/CompanyBadge';
 import { WorkingHoursAnalytics } from '../components/WorkingHoursAnalytics';
 import { SalaryHistoryPanel } from '../components/SalaryHistoryPanel';
+import { AvailabilityBadge } from '../components/AvailabilityBadge';
 import {
   adjustEmployeeLeaveBalance,
   BOOTSTRAPPED_ADMIN_EMAIL,
@@ -70,6 +71,7 @@ import {
 } from '../../shared/leaveAccrualEngine';
 import { formatCelebrationMonthDayLabel } from '../../shared/celebrationEngine';
 import { useCelebrations } from '../context/CelebrationContext';
+import { useAvailability } from '../context/AvailabilityContext';
 
 const WEEKDAYS = [
   { day: 0, label: 'Sun' },
@@ -106,6 +108,7 @@ export function EmployeesView() {
   const { employee, settings, requestPasswordReset, refreshSession } = useAuth();
   const { showToast } = useToast();
   const { refreshCelebrations } = useCelebrations();
+  const { getResolvedForEmployee, nowMs: availNowMs } = useAvailability();
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -889,20 +892,39 @@ export function EmployeesView() {
                     <tr key={emp.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          {avatar ? (
-                            <img
-                              src={avatar}
-                              alt={emp.fullName}
-                              className="w-8 h-8 rounded-full object-cover border border-zinc-200 dark:border-zinc-700 shrink-0"
-                            />
-                          ) : (
-                            <div className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-zinc-800 text-white flex items-center justify-center text-[11px] font-semibold shrink-0">
-                              {getInitials(emp.fullName)}
-                            </div>
-                          )}
+                          <div className="relative shrink-0">
+                            {avatar ? (
+                              <img
+                                src={avatar}
+                                alt={emp.fullName}
+                                className="w-8 h-8 rounded-full object-cover border border-zinc-200 dark:border-zinc-700"
+                              />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-zinc-800 text-white flex items-center justify-center text-[11px] font-semibold">
+                                {getInitials(emp.fullName)}
+                              </div>
+                            )}
+                            <span className="absolute -bottom-0.5 -right-0.5">
+                              <AvailabilityBadge
+                                resolved={getResolvedForEmployee(emp)}
+                                dotOnly
+                                size="xs"
+                              />
+                            </span>
+                          </div>
                           <div className="min-w-0">
                             <div className="font-semibold text-zinc-950 dark:text-zinc-100 truncate">{emp.fullName}</div>
                             <div className="text-[11px] text-zinc-500 truncate">{emp.email}</div>
+                            {emp.status === 'Active' && (
+                              <div className="mt-0.5">
+                                <AvailabilityBadge
+                                  resolved={getResolvedForEmployee(emp)}
+                                  nowMs={availNowMs}
+                                  size="xs"
+                                  showMessage
+                                />
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -1559,6 +1581,17 @@ export function EmployeesView() {
                   <p className="text-xs text-zinc-500 truncate mt-0.5">
                     {selectedEmp.employeeCode} · {selectedEmp.designation} · {selectedEmp.location || 'India'}
                   </p>
+                  {selectedEmp.status === 'Active' && (
+                    <div className="mt-1">
+                      <AvailabilityBadge
+                        resolved={getResolvedForEmployee(selectedEmp)}
+                        nowMs={availNowMs}
+                        size="sm"
+                        showMessage
+                        showExpiry
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
               <button onClick={() => setSelectedEmp(null)} className="min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-500">

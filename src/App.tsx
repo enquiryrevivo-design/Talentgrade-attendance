@@ -24,6 +24,8 @@ import { LifecycleView } from './views/LifecycleView';
 import { SurveysView } from './views/SurveysView';
 import { PromotionsView } from './views/PromotionsView';
 import { AnnouncementsView } from './views/AnnouncementsView';
+import { TeamAvailabilityView } from './views/TeamAvailabilityView';
+import { AvailabilityProvider } from './context/AvailabilityContext';
 import { CelebrationProvider } from './context/CelebrationContext';
 import { HrNotificationProvider } from './context/HrNotificationContext';
 import { CelebrationWishModal } from './components/CelebrationWishModal';
@@ -33,6 +35,7 @@ import { AppPage } from './types/hr';
 const VALID_PAGES = new Set<AppPage>([
   'dashboard',
   'attendance',
+  'availability',
   'leaves',
   'expenses',
   'assets',
@@ -179,6 +182,8 @@ function AppRouter() {
         return <DashboardView onNavigate={setActivePage} />;
       case 'attendance':
         return <AttendanceView onNavigate={setActivePage} />;
+      case 'availability':
+        return <TeamAvailabilityView />;
       case 'leaves':
         return <LeavesView />;
       case 'expenses':
@@ -224,11 +229,13 @@ export default function App() {
       <ThemeProvider>
         <ToastProvider>
           <AuthProvider>
-            <CelebrationProvider>
-              <HrNotificationProvider>
-                <AppRouter />
-              </HrNotificationProvider>
-            </CelebrationProvider>
+            <AvailabilityProvider>
+              <CelebrationProvider>
+                <HrNotificationProvider>
+                  <AppRouter />
+                </HrNotificationProvider>
+              </CelebrationProvider>
+            </AvailabilityProvider>
           </AuthProvider>
         </ToastProvider>
       </ThemeProvider>

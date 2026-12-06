@@ -20,8 +20,10 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useAvailability } from '../context/AvailabilityContext';
 import { useToast } from '../components/Toast';
 import { CompanyBadge } from '../components/CompanyBadge';
+import { AvailabilityBadge } from '../components/AvailabilityBadge';
 import {
   ANNOUNCEMENT_CATEGORIES,
   ANNOUNCEMENT_EMOJI_OPTIONS,
@@ -74,6 +76,7 @@ function getInitials(name: string): string {
 
 export function AnnouncementsView() {
   const { employee, settings } = useAuth();
+  const { getResolvedForEmployee, nowMs: availNowMs } = useAvailability();
   const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -710,6 +713,19 @@ export function AnnouncementsView() {
                         <span className="text-sm font-semibold text-zinc-950 dark:text-zinc-100">
                           {ann.authorName}
                         </span>
+                        {(() => {
+                          const authorAvail = getResolvedForEmployee({
+                            id: ann.authorEmployeeId,
+                            uid: ann.authorUid,
+                          });
+                          return authorAvail ? (
+                            <AvailabilityBadge
+                              resolved={authorAvail}
+                              nowMs={availNowMs}
+                              size="xs"
+                            />
+                          ) : null;
+                        })()}
                         <span className="px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[10px] font-medium text-zinc-600 dark:text-zinc-300">
                           {ann.authorDesignation || ann.authorRole}
                         </span>

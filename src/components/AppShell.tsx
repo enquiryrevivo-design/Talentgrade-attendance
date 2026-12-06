@@ -19,15 +19,19 @@ import {
   MessageSquareHeart,
   Award,
   Megaphone,
+  Activity,
 } from 'lucide-react';
 import { AppPage, normalizeCompanyId, resolveCompanyProfile, UserRole } from '../types/hr';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useHrNotifications } from '../context/HrNotificationContext';
+import { useAvailability } from '../context/AvailabilityContext';
 import { TalentGradeLogo } from './TalentGradeLogo';
 import { CompanyBadge } from './CompanyBadge';
 import { NotificationBell } from './NotificationBell';
 import { PWAInstallButton } from './PWAInstallButton';
+import { AvailabilityBadge } from './AvailabilityBadge';
+import { StatusSelectorPopover } from './StatusSelectorPopover';
 
 interface NavItem {
   id: AppPage;
@@ -39,6 +43,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['super_admin', 'team_leader', 'employee'] },
   { id: 'attendance', label: 'Attendance', icon: Clock, roles: ['super_admin', 'team_leader', 'employee'] },
+  { id: 'availability', label: 'Team Availability', icon: Activity, roles: ['super_admin', 'team_leader', 'employee'] },
   { id: 'leaves', label: 'Leaves', icon: CalendarDays, roles: ['super_admin', 'team_leader', 'employee'] },
   { id: 'employees', label: 'Employees', icon: Users, roles: ['super_admin', 'team_leader'] },
   { id: 'expenses', label: 'Expenses', icon: Wallet, roles: ['super_admin', 'team_leader', 'employee'] },
@@ -63,6 +68,7 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
   const { employee, settings, companyLogoUrl, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { canReviewRegularizations, pendingRegularizationCount } = useHrNotifications();
+  const { myResolved } = useAvailability();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   if (!employee) return null;
@@ -113,7 +119,7 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
           />
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <nav className="tg-sidebar-scroll flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           {allowedNav.map((item) => {
             const Icon = item.icon;
             const active = activePage === item.id;
@@ -145,13 +151,18 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
 
         <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
           <div className="flex items-center gap-3 px-1">
-            <div className="w-9 h-9 rounded-full bg-black text-white dark:bg-zinc-800 dark:text-zinc-100 flex items-center justify-center text-xs font-semibold shrink-0">
-              {employee.fullName
-                .split(' ')
-                .map((p) => p[0])
-                .slice(0, 2)
-                .join('')
-                .toUpperCase()}
+            <div className="relative shrink-0">
+              <div className="w-9 h-9 rounded-full bg-black text-white dark:bg-zinc-800 dark:text-zinc-100 flex items-center justify-center text-xs font-semibold">
+                {employee.fullName
+                  .split(' ')
+                  .map((p) => p[0])
+                  .slice(0, 2)
+                  .join('')
+                  .toUpperCase()}
+              </div>
+              <span className="absolute -bottom-0.5 -right-0.5">
+                <AvailabilityBadge resolved={myResolved} dotOnly size="xs" />
+              </span>
             </div>
             <div className="min-w-0">
               <div className="text-sm font-medium text-zinc-950 dark:text-zinc-100 truncate">{employee.fullName}</div>
@@ -163,6 +174,9 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
               </div>
             </div>
           </div>
+
+          {/* Profile Menu Personal Availability Selector */}
+          <StatusSelectorPopover variant="menu" dropdownDirection="up" align="left" />
 
           <PWAInstallButton compact />
 
@@ -226,7 +240,10 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
             <span className="font-medium text-zinc-900 dark:text-zinc-100">{currentTitle}</span>
             <CompanyBadge companyId={employee.companyId} />
           </div>
-          <NotificationBell onNavigate={onNavigate} align="right" />
+          <div className="flex items-center gap-2.5">
+            <StatusSelectorPopover variant="compact" dropdownDirection="down" align="right" />
+            <NotificationBell onNavigate={onNavigate} align="right" />
+          </div>
         </div>
         <div key={activePage} className="tg-page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
           {children}
@@ -235,7 +252,18 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
 
       {/* Mobile Fixed Bottom Tab Bar */}
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-t border-zinc-200 dark:border-zinc-800 pb-safe">
-        <div className={`grid ${mobileOverflowTabs.length > 0 ? 'grid-cols-5' : `grid-cols-${mobilePrimaryTabs.length}`} h-16 items-center`}>
+        <div
+          className={`grid ${
+            mobileOverflowTabs.length > 0
+              ? 'grid-cols-5'
+              : ({
+                  1: 'grid-cols-1',
+                  2: 'grid-cols-2',
+                  3: 'grid-cols-3',
+                  4: 'grid-cols-4',
+                }[mobilePrimaryTabs.length] || 'grid-cols-4')
+          } h-16 items-center`}
+        >
           {mobilePrimaryTabs.map((item) => {
             const Icon = item.icon;
             const active = activePage === item.id;
@@ -287,6 +315,8 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            <StatusSelectorPopover variant="menu" dropdownDirection="down" align="left" />
 
             <div className="grid grid-cols-2 gap-2">
               {allowedNav.map((item) => {

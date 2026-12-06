@@ -30,6 +30,10 @@ import {
   SurveyResponse,
 } from '../shared/surveyEngine.js';
 import { normalizeCompanyId } from '../shared/companyConfig.js';
+import {
+  computeAvailabilityExpiresAtIso,
+  validateAvailabilityUpdateInput,
+} from '../shared/availabilityEngine.js';
 import { SmartAttendanceReminderService } from './pushScheduler.js';
 import { handlePayslipPdfRequest } from './payslipHandler.js';
 import {
@@ -335,6 +339,44 @@ export function createApiApp() {
     } catch (err) {
       console.error('Error validating attendance regularization:', err);
       res.status(500).json({ error: 'Failed to validate attendance regularization request' });
+    }
+  });
+
+  // Server-side Availability Status & Authoritative Expiry Calculation
+  app.post('/api/availability/validate', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { status, customMessage, expiryPreset, timezone } = req.body || {};
+      const validation = validateAvailabilityUpdateInput({
+        status,
+        customMessage,
+        expiryPreset,
+      });
+      if (!validation.valid || !validation.status) {
+        return res.status(400).json({
+          valid: false,
+          error: validation.error || 'Invalid availability status input.',
+        });
+      }
+
+      const safeTz = resolveSafeTimezone(typeof timezone === 'string' ? timezone : 'Asia/Kolkata');
+      const now = new Date();
+      const nowMs = now.getTime();
+      const expiresAtIso = computeAvailabilityExpiresAtIso(validation.expiryPreset, nowMs, safeTz);
+
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      return res.json({
+        valid: true,
+        status: validation.status,
+        customMessage: validation.customMessage,
+        expiryPreset: validation.expiryPreset,
+        expiresAtIso,
+        updatedAtIso: now.toISOString(),
+        serverEpochMs: nowMs,
+        timezone: safeTz,
+      });
+    } catch (err) {
+      console.error('Error validating availability status:', err);
+      return res.status(500).json({ error: 'Failed to validate availability status on server.' });
     }
   });
 
@@ -701,12 +743,10 @@ export function createApiApp() {
               status?: { stringValue?: string };
             };
           };
-          if (
+          return (
             docJson.fields?.role?.stringValue === 'super_admin' &&
             docJson.fields?.status?.stringValue === 'Active'
-          ) {
-            return true;
-          }
+          );
         }
       } catch (err) {
         console.warn('Firestore REST Super Admin role check warning:', err);
@@ -717,6 +757,86 @@ export function createApiApp() {
     return Object.values(snap.employees).some(
       (e) => e.uid === authUser.uid && e.role === 'super_admin' && e.status === 'Active'
     );
+  };
+
+  const verifyAndSyncFirestoreSuperAdmin = async (
+    authUser?: DecodedIdToken,
+    bearerToken?: string
+  ): Promise<{ authorized: boolean; actorName?: string }> => {
+    if (!authUser?.uid || !bearerToken) {
+      return { authorized: false };
+    }
+    const isBootstrapped =
+      (authUser.email || '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL &&
+      authUser.email_verified === true;
+    if (isBootstrapped) {
+      return {
+        authorized: true,
+        actorName: authUser.name || authUser.email || 'Super Admin',
+      };
+    }
+
+    const roleDoc = await firestoreGetDoc('roles', authUser.uid, bearerToken).catch(() => null);
+    if (roleDoc && roleDoc.role === 'super_admin' && roleDoc.status === 'Active') {
+      let actorName = authUser.name || authUser.email || 'Super Admin';
+      if (typeof roleDoc.employeeId === 'string' && roleDoc.employeeId) {
+        const empDoc = await firestoreGetDoc('employees', roleDoc.employeeId, bearerToken).catch(() => null);
+        if (empDoc && typeof empDoc.fullName === 'string' && empDoc.fullName.trim()) {
+          actorName = empDoc.fullName.trim();
+        }
+      }
+      return { authorized: true, actorName };
+    }
+
+    // If roles/{uid} is missing or out of sync with employees/{id}, verify against the user's
+    // authoritative employees record in Firestore and sync roles/{uid} with their Bearer token.
+    const empMatches = await firestoreQueryByField('employees', 'uid', authUser.uid, bearerToken, 5).catch(
+      () => []
+    );
+    const activeSuperAdminEmp = empMatches.find(
+      (e) => e.uid === authUser.uid && e.role === 'super_admin' && e.status === 'Active'
+    );
+    if (!activeSuperAdminEmp) {
+      return { authorized: false };
+    }
+
+    const { projectId, databaseId } = resolveFirebaseConfig();
+    const store = createFirestoreRestRetentionStore({ projectId, databaseId, bearerToken });
+    const empEmail =
+      (typeof activeSuperAdminEmp.email === 'string' && activeSuperAdminEmp.email.trim()) ||
+      authUser.email ||
+      '';
+    if (empEmail) {
+      await store
+        .setDoc(
+          'roles',
+          authUser.uid,
+          {
+            uid: authUser.uid,
+            email: empEmail.toLowerCase().slice(0, 120),
+            role: 'super_admin',
+            employeeId: activeSuperAdminEmp.id,
+            status: 'Active',
+          },
+          ['updatedAt']
+        )
+        .catch(() => {});
+    }
+
+    const verifySyncedRole = await firestoreGetDoc('roles', authUser.uid, bearerToken).catch(() => null);
+    if (
+      !verifySyncedRole ||
+      verifySyncedRole.role !== 'super_admin' ||
+      verifySyncedRole.status !== 'Active'
+    ) {
+      return { authorized: false };
+    }
+
+    const fullName =
+      typeof activeSuperAdminEmp.fullName === 'string' && activeSuperAdminEmp.fullName.trim()
+        ? activeSuperAdminEmp.fullName.trim()
+        : authUser.name || authUser.email || 'Super Admin';
+    return { authorized: true, actorName: fullName };
   };
 
   // Expose ONLY the VAPID public key to authenticated users (private key stays strictly server-side)
@@ -931,11 +1051,12 @@ export function createApiApp() {
     '/api/attendance-photos/retention-status',
     requireAuth,
     async (req: AuthenticatedRequest, res: Response) => {
-      if (!(await isVerifiedSuperAdmin(req.authUser, req.bearerToken))) {
-        return res.status(403).json({ error: 'Forbidden: Super Admin access required.' });
-      }
       if (!req.bearerToken) {
         return res.status(401).json({ error: 'Unauthorized: Missing bearer token.' });
+      }
+      const adminCheck = await verifyAndSyncFirestoreSuperAdmin(req.authUser, req.bearerToken);
+      if (!adminCheck.authorized) {
+        return res.status(403).json({ error: 'Forbidden: Super Admin access required.' });
       }
       try {
         const { projectId, databaseId } = resolveFirebaseConfig();
@@ -965,11 +1086,12 @@ export function createApiApp() {
     '/api/attendance-photos/cleanup',
     requireAuth,
     async (req: AuthenticatedRequest, res: Response) => {
-      if (!(await isVerifiedSuperAdmin(req.authUser, req.bearerToken))) {
-        return res.status(403).json({ error: 'Forbidden: Only Super Admin can run attendance photo cleanup.' });
-      }
       if (!req.authUser?.uid || !req.bearerToken) {
         return res.status(401).json({ error: 'Unauthorized.' });
+      }
+      const adminCheck = await verifyAndSyncFirestoreSuperAdmin(req.authUser, req.bearerToken);
+      if (!adminCheck.authorized) {
+        return res.status(403).json({ error: 'Forbidden: Only Super Admin can run attendance photo cleanup.' });
       }
       try {
         const mode = req.body?.mode === 'scheduled_daily' ? 'scheduled_daily' : 'manual';
@@ -980,14 +1102,7 @@ export function createApiApp() {
           bearerToken: req.bearerToken,
         });
 
-        let actorName = req.authUser.name || req.authUser.email || 'Super Admin';
-        const roleDoc = await firestoreGetDoc('roles', req.authUser.uid, req.bearerToken).catch(() => null);
-        if (roleDoc && typeof roleDoc.employeeId === 'string') {
-          const empDoc = await firestoreGetDoc('employees', roleDoc.employeeId, req.bearerToken).catch(() => null);
-          if (empDoc && typeof empDoc.fullName === 'string' && empDoc.fullName.trim()) {
-            actorName = empDoc.fullName.trim();
-          }
-        }
+        const actorName = (adminCheck.actorName || req.authUser.name || req.authUser.email || 'Super Admin').trim() || 'Super Admin';
 
         // Authoritative server clock enforced strictly — client timestamps/retention days ignored
         const result = await executeAttendancePhotoRetentionCleanup({
