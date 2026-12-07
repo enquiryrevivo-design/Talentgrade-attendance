@@ -236,7 +236,8 @@ service cloud.firestore {
           'employeeId', 'employeeUid', 'employeeName', 'department', 'managerUid', 'date', 'timezone',
           'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy', 'punchInPhotoId', 'punchInPhotoExpired', 'punchInPhotoExpiredAt',
           'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy', 'punchOutPhotoId', 'punchOutPhotoExpired', 'punchOutPhotoExpiredAt',
-          'workingMinutes', 'status', 'isLate', 'lateByMinutes', 'notes', 'createdAt', 'updatedAt'
+          'workingMinutes', 'scheduledEndTime', 'expectedMinutes', 'status', 'isLate', 'lateByMinutes',
+          'isEarlyDeparture', 'earlyDepartureMinutes', 'notes', 'createdAt', 'updatedAt'
         ]) &&
         isStringSize(data.employeeId, 1, 128) &&
         isStringSize(data.employeeUid, 1, 128) &&
@@ -260,9 +261,13 @@ service cloud.firestore {
         (!( 'punchOutPhotoExpired' in data ) || data.punchOutPhotoExpired is bool) &&
         isOptionalStringSize(data, 'punchOutPhotoExpiredAt', 40) &&
         data.workingMinutes is number && data.workingMinutes >= 0 && data.workingMinutes <= 1440 &&
+        isOptionalStringSize(data, 'scheduledEndTime', 5) &&
+        (!( 'expectedMinutes' in data ) || (data.expectedMinutes is number && data.expectedMinutes >= 0 && data.expectedMinutes <= 1440)) &&
         data.status in ['Present', 'Late', 'Half Day', 'Absent', 'Leave', 'Incomplete Attendance', 'Holiday', 'Weekly Off'] &&
         data.isLate is bool &&
         data.lateByMinutes is number && data.lateByMinutes >= 0 && data.lateByMinutes <= 1440 &&
+        (!( 'isEarlyDeparture' in data ) || data.isEarlyDeparture is bool) &&
+        (!( 'earlyDepartureMinutes' in data ) || (data.earlyDepartureMinutes is number && data.earlyDepartureMinutes >= 0 && data.earlyDepartureMinutes <= 1440)) &&
         isOptionalStringSize(data, 'notes', 500) &&
         data.createdAt is timestamp &&
         data.updatedAt == request.time;
@@ -1546,7 +1551,10 @@ service cloud.firestore {
         (isActiveEmployee() && resource == null) ||
         (resource != null && (
           existing().employeeUid == request.auth.uid ||
-          (isTeamLeader() && (existing().managerUid == request.auth.uid || hasLeaderPermission('canViewAllEmployees')))
+          (isTeamLeader() &&
+            exists(/databases/$(database)/documents/employees/$(existing().employeeId)) &&
+            get(/databases/$(database)/documents/employees/$(existing().employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId() &&
+            (existing().get('managerUid', '') == request.auth.uid || hasLeaderPermission('canViewAllEmployees')))
         ))
       );
       allow list: if hasAuth() && (
@@ -1558,27 +1566,42 @@ service cloud.firestore {
       );
       allow create: if isValidId(recordId) && isValidAttendanceRecord(incoming()) && incoming().createdAt == request.time && (
         isSuperAdmin() ||
-        hasLeaderPermission('canEditAttendance') ||
-        hasLeaderPermission('canApproveCorrections') ||
-        (isActiveEmployee() && incoming().employeeUid == request.auth.uid)
+        ((hasLeaderPermission('canEditAttendance') || hasLeaderPermission('canApproveCorrections')) &&
+          exists(/databases/$(database)/documents/employees/$(incoming().employeeId)) &&
+          get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId()) ||
+        (isActiveEmployee() &&
+          incoming().employeeUid == request.auth.uid &&
+          recordId == (incoming().employeeId + '_' + incoming().date) &&
+          exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.employeeId == incoming().employeeId)
       );
       allow update: if isValidId(recordId) && isValidAttendanceRecord(incoming()) && incoming().createdAt == existing().createdAt && (
         isSuperAdmin() ||
-        hasLeaderPermission('canEditAttendance') ||
-        hasLeaderPermission('canApproveCorrections') ||
-        (isActiveEmployee() && existing().employeeUid == request.auth.uid &&
+        ((hasLeaderPermission('canEditAttendance') || hasLeaderPermission('canApproveCorrections')) &&
+          incoming().employeeId == existing().employeeId &&
+          incoming().date == existing().date &&
+          exists(/databases/$(database)/documents/employees/$(existing().employeeId)) &&
+          get(/databases/$(database)/documents/employees/$(existing().employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId()) ||
+        (isActiveEmployee() &&
+          existing().employeeUid == request.auth.uid &&
           incoming().employeeUid == existing().employeeUid &&
           incoming().employeeId == existing().employeeId &&
-          incoming().date == existing().date && (
+          incoming().date == existing().date &&
+          recordId == (existing().employeeId + '_' + existing().date) &&
+          exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.employeeId == existing().employeeId && (
           ((!( 'punchInTime' in existing() ) || existing().punchInTime == '') &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'timezone', 'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy',
-              'punchInPhotoId', 'workingMinutes', 'status', 'isLate', 'lateByMinutes', 'updatedAt'
+              'punchInPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
+              'status', 'isLate', 'lateByMinutes', 'isEarlyDeparture', 'earlyDepartureMinutes', 'updatedAt'
             ])) ||
-          ((!( 'punchOutTime' in existing() ) || existing().punchOutTime == '') &&
+          (('punchInTime' in existing() && existing().punchInTime is string && existing().punchInTime.size() > 0) &&
+            (!( 'punchOutTime' in existing() ) || existing().punchOutTime == '') &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
-              'punchOutPhotoId', 'workingMinutes', 'status', 'updatedAt'
+              'punchOutPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
+              'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'updatedAt'
             ]))
         ))
       );
