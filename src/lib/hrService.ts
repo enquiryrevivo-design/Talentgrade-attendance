@@ -1645,15 +1645,32 @@ export async function deleteEmployeeAccount(
 function extractFirestoreErrorCode(err: unknown): string {
   if (err && typeof err === 'object') {
     const code = (err as { code?: unknown }).code;
-    if (typeof code === 'string' && code.trim()) return code.trim();
+    if (typeof code === 'string' && code.trim()) {
+      return code.trim().replace(/^firestore\//, '').toLowerCase();
+    }
   }
   const msg = err instanceof Error ? err.message : String(err || '');
   const lower = msg.toLowerCase();
-  if (lower.includes('missing or insufficient permissions') || lower.includes('permission-denied')) {
+  if (lower.includes('resource-exhausted') || lower.includes('resource exhausted') || lower.includes('quota')) {
+    return 'resource-exhausted';
+  }
+  if (lower.includes('missing or insufficient permissions') || lower.includes('permission-denied') || lower.includes('permission_denied')) {
     return 'permission-denied';
   }
   if (lower.includes('unauthenticated')) {
     return 'unauthenticated';
+  }
+  if (lower.includes('unavailable') || lower.includes('client is offline') || lower.includes('failed to fetch') || lower.includes('networkerror')) {
+    return 'unavailable';
+  }
+  if (lower.includes('deadline-exceeded') || lower.includes('timeout')) {
+    return 'deadline-exceeded';
+  }
+  if (lower.includes('invalid-argument')) {
+    return 'invalid-argument';
+  }
+  if (lower.includes('failed-precondition')) {
+    return 'failed-precondition';
   }
   return '';
 }
@@ -1671,34 +1688,82 @@ async function reportAttendanceClientError(params: {
   employeeId: string;
   timezone?: string;
   error: unknown;
-}): Promise<void> {
+}): Promise<string | null> {
   try {
     const user = auth.currentUser;
-    if (!user) return;
+    if (!user) return null;
     const token = await user.getIdToken(false).catch(() => null);
-    if (!token) return;
+    if (!token) return null;
     const errObj = params.error instanceof Error ? params.error : null;
-    await fetch('/api/attendance/client-error', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        action: params.action,
-        operation: params.operation,
-        path: params.path,
-        recordId: params.recordId,
-        employeeId: params.employeeId,
-        timezone: params.timezone || '',
-        firebaseCode: extractFirestoreErrorCode(params.error),
-        errorMessage: errObj ? errObj.message : String(params.error || 'Unknown error'),
-        stack: errObj?.stack || '',
-      }),
-    }).catch(() => {});
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
+    try {
+      const resp = await fetch('/api/attendance/client-error', {
+        method: 'POST',
+        signal: controller?.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: params.action,
+          operation: params.operation,
+          path: params.path,
+          recordId: params.recordId,
+          employeeId: params.employeeId,
+          timezone: params.timezone || '',
+          firebaseCode: extractFirestoreErrorCode(params.error),
+          errorMessage: errObj ? errObj.message : String(params.error || 'Unknown error'),
+          stack: errObj?.stack || '',
+        }),
+      });
+      if (!resp.ok) return null;
+      const body = (await resp.json().catch(() => null)) as { referenceId?: unknown } | null;
+      return typeof body?.referenceId === 'string' && body.referenceId.trim()
+        ? body.referenceId.trim()
+        : null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   } catch {
-    // Non-blocking diagnostic telemetry
+    return null;
   }
+}
+
+function buildUserFriendlyAttendanceError(params: {
+  action: 'punch_in' | 'punch_out';
+  error: unknown;
+  referenceId?: string | null;
+}): Error {
+  const code = extractFirestoreErrorCode(params.error);
+  const rawMsg = params.error instanceof Error ? params.error.message.toLowerCase() : '';
+
+  if (code === 'resource-exhausted') {
+    return new Error(
+      'Daily database write quota limit reached. Please try again after the Firebase quota resets or contact your administrator.'
+    );
+  }
+  if (code === 'unavailable' || code === 'deadline-exceeded') {
+    return new Error(
+      'Network error while saving attendance. Please check your internet connection and try again.'
+    );
+  }
+  if (code === 'unauthenticated') {
+    return new Error('Your session has expired. Please sign in again.');
+  }
+  if (rawMsg.includes('server clock') || rawMsg.includes('server time')) {
+    return new Error('Unable to verify server time. Please check your connection and try again.');
+  }
+
+  const base =
+    params.action === 'punch_in'
+      ? 'Unable to complete punch-in. Please contact your administrator.'
+      : 'Unable to complete punch-out. Please contact your administrator.';
+
+  if (params.referenceId) {
+    return new Error(`${base.slice(0, -1)} (Ref: ${params.referenceId}).`);
+  }
+  return new Error(base);
 }
 
 async function ensureFreshAttendanceAuthUid(expectedEmployeeUid?: string): Promise<{
@@ -1736,7 +1801,30 @@ export async function punchIn(params: {
   const authSession = await ensureFreshAttendanceAuthUid(params.employee.uid || undefined);
   const actorUid = authSession.uid;
   const baseSchedule = getEffectiveSchedule(params.employee, params.settings);
-  const serverClock = await fetchServerTime(baseSchedule.timezone);
+
+  let serverClock: Awaited<ReturnType<typeof fetchServerTime>>;
+  try {
+    serverClock = await fetchServerTime(baseSchedule.timezone);
+  } catch (clockErr) {
+    const refId = await reportAttendanceClientError({
+      action: 'punch_in',
+      operation: OperationType.GET,
+      path: 'api/server-time',
+      recordId: `${params.employee.id}_pending`,
+      employeeId: params.employee.id,
+      timezone: baseSchedule.timezone,
+      error: clockErr,
+    });
+    if (extractFirestoreErrorCode(clockErr) === 'unavailable') {
+      throw new Error('Unable to verify server time. Please check your connection and try again.');
+    }
+    throw buildUserFriendlyAttendanceError({
+      action: 'punch_in',
+      error: clockErr instanceof Error ? clockErr : new Error('Server clock unavailable'),
+      referenceId: refId,
+    });
+  }
+
   const dateStr = serverClock.localDate;
   const schedule = getEffectiveSchedule(params.employee, params.settings, dateStr);
   const recordId = `${params.employee.id}_${dateStr}`.replace(/[^a-zA-Z0-9_-]/g, '');
@@ -1747,7 +1835,23 @@ export async function punchIn(params: {
   const officeStartMinutes = startH * 60 + startM;
   const diffMinutes = serverClock.localMinutesOfDay - officeStartMinutes;
   const isLate = diffMinutes > (schedule.gracePeriodMinutes || 0);
-  const lateByMinutes = isLate ? Math.max(1, diffMinutes) : 0;
+  const lateByMinutes = isLate ? Math.max(1, Math.min(1440, diffMinutes)) : 0;
+
+  const safeManagerUid =
+    typeof params.employee.managerUid === 'string' && params.employee.managerUid.trim()
+      ? params.employee.managerUid.trim().slice(0, 128)
+      : undefined;
+  const safeEmployeeName = (params.employee.fullName || 'Employee').trim().slice(0, 120) || 'Employee';
+  const safeDepartment = (params.employee.department || 'Operations').trim().slice(0, 80) || 'Operations';
+  const safeTimezone =
+    typeof schedule.timezone === 'string' && schedule.timezone.trim()
+      ? schedule.timezone.trim().slice(0, 80)
+      : 'Asia/Kolkata';
+  const safeScheduledEnd =
+    typeof schedule.officeEndTime === 'string' && schedule.officeEndTime.trim().length >= 1
+      ? schedule.officeEndTime.trim().slice(0, 5)
+      : undefined;
+  const safeExpectedMinutes = Math.max(0, Math.min(1440, Math.round(schedule.scheduledMinutes || 0)));
 
   let failedOperation = OperationType.CREATE;
   let failedPath = `attendancePhotos/${photoId}`;
@@ -1771,7 +1875,7 @@ export async function punchIn(params: {
         cleanObject({
           employeeId: params.employee.id,
           employeeUid: actorUid,
-          managerUid: params.employee.managerUid,
+          managerUid: safeManagerUid,
           attendanceRecordId: recordId,
           punchType: 'in',
           date: dateStr,
@@ -1794,15 +1898,15 @@ export async function punchIn(params: {
         }
 
         const punchFields = cleanObject({
-          timezone: schedule.timezone,
+          timezone: safeTimezone,
           punchInTime: serverClock.iso,
           punchInLat: Number.isFinite(params.lat) ? params.lat : 0,
           punchInLng: Number.isFinite(params.lng) ? params.lng : 0,
           punchInAccuracy: Number.isFinite(params.accuracy) ? Math.round(params.accuracy) : 0,
           punchInPhotoId: photoId,
           workingMinutes: 0,
-          scheduledEndTime: schedule.officeEndTime,
-          expectedMinutes: schedule.scheduledMinutes,
+          scheduledEndTime: safeScheduledEnd,
+          expectedMinutes: safeExpectedMinutes,
           status: (isLate ? 'Late' : 'Present') as AttendanceStatus,
           isLate,
           lateByMinutes,
@@ -1814,8 +1918,13 @@ export async function punchIn(params: {
         if (existingSnap.exists()) {
           const existingData = existingSnap.data() as Omit<AttendanceRecord, 'id'>;
           const needsUidLink =
-            existingData.employeeUid === params.employee.id && existingData.employeeUid !== actorUid;
-          const updateFields = needsUidLink ? { ...punchFields, employeeUid: actorUid } : punchFields;
+            (!existingData.employeeUid || existingData.employeeUid === params.employee.id) &&
+            existingData.employeeUid !== actorUid;
+          const updateFields: Record<string, unknown> = {
+            ...punchFields,
+            ...(needsUidLink ? { employeeUid: actorUid } : {}),
+            ...(!existingData.createdAt ? { createdAt: serverTimestamp() } : {}),
+          };
           tx.update(recRef, updateFields);
           return {
             id: recordId,
@@ -1827,9 +1936,9 @@ export async function punchIn(params: {
         const payload = cleanObject({
           employeeId: params.employee.id,
           employeeUid: actorUid,
-          employeeName: params.employee.fullName,
-          department: params.employee.department,
-          managerUid: params.employee.managerUid,
+          employeeName: safeEmployeeName,
+          department: safeDepartment,
+          managerUid: safeManagerUid,
           date: dateStr,
           ...punchFields,
           createdAt: serverTimestamp(),
@@ -1856,20 +1965,25 @@ export async function punchIn(params: {
     ) {
       throw err;
     }
-    void reportAttendanceClientError({
+    const referenceId = await reportAttendanceClientError({
       action: 'punch_in',
       operation: failedOperation,
       path: failedPath,
       recordId,
       employeeId: params.employee.id,
-      timezone: schedule.timezone,
+      timezone: safeTimezone,
       error: err,
     });
     try {
       handleFirestoreError(err, failedOperation, failedPath);
     } catch {
-      throw new Error('Unable to complete punch-in. Please contact your administrator.');
+      // Diagnostic console log only; surface classified, non-sensitive error below
     }
+    throw buildUserFriendlyAttendanceError({
+      action: 'punch_in',
+      error: err,
+      referenceId,
+    });
   }
 }
 
@@ -1885,8 +1999,35 @@ export async function punchOut(params: {
   const authSession = await ensureFreshAttendanceAuthUid(params.employee.uid || undefined);
   const actorUid = authSession.uid;
   const baseSchedule = getEffectiveSchedule(params.employee, params.settings);
-  const serverClock = await fetchServerTime(baseSchedule.timezone);
+
+  let serverClock: Awaited<ReturnType<typeof fetchServerTime>>;
+  try {
+    serverClock = await fetchServerTime(baseSchedule.timezone);
+  } catch (clockErr) {
+    const refId = await reportAttendanceClientError({
+      action: 'punch_out',
+      operation: OperationType.GET,
+      path: 'api/server-time',
+      recordId: params.recordId,
+      employeeId: params.employee.id,
+      timezone: baseSchedule.timezone,
+      error: clockErr,
+    });
+    if (extractFirestoreErrorCode(clockErr) === 'unavailable') {
+      throw new Error('Unable to verify server time. Please check your connection and try again.');
+    }
+    throw buildUserFriendlyAttendanceError({
+      action: 'punch_out',
+      error: clockErr instanceof Error ? clockErr : new Error('Server clock unavailable'),
+      referenceId: refId,
+    });
+  }
+
   const photoId = makeSafeId('photo_out');
+  const safeManagerUid =
+    typeof params.employee.managerUid === 'string' && params.employee.managerUid.trim()
+      ? params.employee.managerUid.trim().slice(0, 128)
+      : undefined;
 
   let failedOperation = OperationType.CREATE;
   let failedPath = `attendancePhotos/${photoId}`;
@@ -1910,7 +2051,7 @@ export async function punchOut(params: {
         cleanObject({
           employeeId: params.employee.id,
           employeeUid: actorUid,
-          managerUid: params.employee.managerUid,
+          managerUid: safeManagerUid,
           attendanceRecordId: params.recordId,
           punchType: 'out',
           date: serverClock.localDate,
@@ -1959,20 +2100,23 @@ export async function punchOut(params: {
         const safeLat = Number.isFinite(params.lat) ? params.lat : 0;
         const safeLng = Number.isFinite(params.lng) ? params.lng : 0;
         const safeAcc = Number.isFinite(params.accuracy) ? Math.round(params.accuracy) : 0;
-        const needsUidLink = prev.employeeUid === params.employee.id && prev.employeeUid !== actorUid;
+        const needsUidLink =
+          (!prev.employeeUid || prev.employeeUid === params.employee.id) &&
+          prev.employeeUid !== actorUid;
 
         const updatePayload = cleanObject({
           ...(needsUidLink ? { employeeUid: actorUid } : {}),
+          ...(!prev.createdAt ? { createdAt: serverTimestamp() } : {}),
           punchOutTime: serverClock.iso,
           punchOutLat: safeLat,
           punchOutLng: safeLng,
           punchOutAccuracy: safeAcc,
           punchOutPhotoId: photoId,
           workingMinutes,
-          scheduledEndTime: timings.scheduledEndTime,
-          expectedMinutes: timings.expectedMinutes,
+          scheduledEndTime: timings.scheduledEndTime ? timings.scheduledEndTime.slice(0, 5) : undefined,
+          expectedMinutes: Math.max(0, Math.min(1440, Math.round(timings.expectedMinutes || 0))),
           isEarlyDeparture: timings.isEarlyDeparture,
-          earlyDepartureMinutes: timings.earlyDepartureMinutes,
+          earlyDepartureMinutes: Math.max(0, Math.min(1440, timings.earlyDepartureMinutes || 0)),
           status: nextStatus,
           updatedAt: serverTimestamp(),
         });
@@ -2014,7 +2158,7 @@ export async function punchOut(params: {
     ) {
       throw err;
     }
-    void reportAttendanceClientError({
+    const referenceId = await reportAttendanceClientError({
       action: 'punch_out',
       operation: failedOperation,
       path: failedPath,
@@ -2026,8 +2170,13 @@ export async function punchOut(params: {
     try {
       handleFirestoreError(err, failedOperation, failedPath);
     } catch {
-      throw new Error('Unable to complete punch-out. Please contact your administrator.');
+      // Diagnostic console log only; surface classified, non-sensitive error below
     }
+    throw buildUserFriendlyAttendanceError({
+      action: 'punch_out',
+      error: err,
+      referenceId,
+    });
   }
 }
 

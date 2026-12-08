@@ -247,14 +247,14 @@ service cloud.firestore {
         isOptionalStringSize(data, 'managerUid', 128) &&
         isStringSize(data.date, 10, 10) &&
         isOptionalStringSize(data, 'timezone', 80) &&
-        isOptionalStringSize(data, 'punchInTime', 40) &&
+        (!('punchInTime' in data) || data.punchInTime == null || (data.punchInTime is string && data.punchInTime.size() <= 40)) &&
         (!( 'punchInLat' in data ) || data.punchInLat is number) &&
         (!( 'punchInLng' in data ) || data.punchInLng is number) &&
         (!( 'punchInAccuracy' in data ) || data.punchInAccuracy is number) &&
         isOptionalStringSize(data, 'punchInPhotoId', 128) &&
         (!( 'punchInPhotoExpired' in data ) || data.punchInPhotoExpired is bool) &&
         isOptionalStringSize(data, 'punchInPhotoExpiredAt', 40) &&
-        isOptionalStringSize(data, 'punchOutTime', 40) &&
+        (!('punchOutTime' in data) || data.punchOutTime == null || (data.punchOutTime is string && data.punchOutTime.size() <= 40)) &&
         (!( 'punchOutLat' in data ) || data.punchOutLat is number) &&
         (!( 'punchOutLng' in data ) || data.punchOutLng is number) &&
         (!( 'punchOutAccuracy' in data ) || data.punchOutAccuracy is number) &&
@@ -1571,11 +1571,12 @@ service cloud.firestore {
         isSuperAdmin() ||
         (isActiveEmployee() && resource == null) ||
         (resource != null && (
-          existing().employeeUid == request.auth.uid ||
-          (existing().employeeUid == existing().employeeId && isOwningActiveEmployee(existing().employeeId)) ||
+          existing().get('employeeUid', '') == request.auth.uid ||
+          (existing().get('employeeUid', '') in ['', existing().get('employeeId', '')] &&
+            isOwningActiveEmployee(existing().get('employeeId', ''))) ||
           (isTeamLeader() &&
-            exists(/databases/$(database)/documents/employees/$(existing().employeeId)) &&
-            get(/databases/$(database)/documents/employees/$(existing().employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId() &&
+            exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
+            get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('companyId', 'talentgrade') == getCallerCompanyId() &&
             (existing().get('managerUid', '') == request.auth.uid || hasLeaderPermission('canViewAllEmployees')))
         ))
       );
@@ -1595,7 +1596,10 @@ service cloud.firestore {
           incoming().employeeUid == request.auth.uid &&
           recordId == (incoming().employeeId + '_' + incoming().date))
       );
-      allow update: if isValidId(recordId) && isValidAttendanceRecord(incoming()) && incoming().createdAt == existing().createdAt && (
+      allow update: if isValidId(recordId) && isValidAttendanceRecord(incoming()) && (
+        (!('createdAt' in existing()) && incoming().createdAt == request.time) ||
+        ('createdAt' in existing() && incoming().createdAt == existing().createdAt)
+      ) && (
         isSuperAdmin() ||
         ((hasLeaderPermission('canEditAttendance') || hasLeaderPermission('canApproveCorrections')) &&
           incoming().employeeId == existing().employeeId &&
@@ -1608,34 +1612,36 @@ service cloud.firestore {
           incoming().date == existing().date &&
           recordId == (existing().employeeId + '_' + existing().date) && (
           ((!( 'punchInTime' in existing() ) || existing().punchInTime == '' || existing().punchInTime == null) && (
-            (existing().employeeUid == request.auth.uid &&
-              incoming().employeeUid == existing().employeeUid &&
+            (existing().get('employeeUid', '') == request.auth.uid &&
+              incoming().employeeUid == existing().get('employeeUid', '') &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'timezone', 'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy',
                 'punchInPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
-                'status', 'isLate', 'lateByMinutes', 'isEarlyDeparture', 'earlyDepartureMinutes', 'updatedAt'
+                'status', 'isLate', 'lateByMinutes', 'isEarlyDeparture', 'earlyDepartureMinutes',
+                'createdAt', 'updatedAt'
               ])) ||
-            (existing().employeeUid == existing().employeeId &&
+            (existing().get('employeeUid', '') in ['', existing().get('employeeId', '')] &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'employeeUid', 'timezone', 'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy',
                 'punchInPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
-                'status', 'isLate', 'lateByMinutes', 'isEarlyDeparture', 'earlyDepartureMinutes', 'updatedAt'
+                'status', 'isLate', 'lateByMinutes', 'isEarlyDeparture', 'earlyDepartureMinutes',
+                'createdAt', 'updatedAt'
               ]))
           )) ||
           (('punchInTime' in existing() && existing().punchInTime is string && existing().punchInTime.size() > 0) &&
             (!( 'punchOutTime' in existing() ) || existing().punchOutTime == '' || existing().punchOutTime == null) && (
-            (existing().employeeUid == request.auth.uid &&
-              incoming().employeeUid == existing().employeeUid &&
+            (existing().get('employeeUid', '') == request.auth.uid &&
+              incoming().employeeUid == existing().get('employeeUid', '') &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
                 'punchOutPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
-                'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'updatedAt'
+                'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'createdAt', 'updatedAt'
               ])) ||
-            (existing().employeeUid == existing().employeeId &&
+            (existing().get('employeeUid', '') in ['', existing().get('employeeId', '')] &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'employeeUid', 'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
                 'punchOutPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
-                'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'updatedAt'
+                'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'createdAt', 'updatedAt'
               ]))
           ))
         ))

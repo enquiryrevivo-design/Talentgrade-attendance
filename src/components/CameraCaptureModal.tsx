@@ -129,7 +129,18 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, targetW, targetH);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+    let dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+    if (dataUrl.length > 650000) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.52);
+    }
+    if (dataUrl.length > 650000) {
+      const compactW = 400;
+      const compactH = Math.round((height / width) * compactW) || 300;
+      canvas.width = compactW;
+      canvas.height = compactH;
+      ctx.drawImage(video, 0, 0, compactW, compactH);
+      dataUrl = canvas.toDataURL('image/jpeg', 0.45);
+    }
     setCapturedPhoto(dataUrl);
   };
 
@@ -167,6 +178,22 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
       return fallback;
     }
 
+    if (lower.includes('resource-exhausted') || lower.includes('quota')) {
+      return 'Daily database write quota limit reached. Please try again after the Firebase quota resets or contact your administrator.';
+    }
+
+    if (
+      lower.includes('network error while saving attendance') ||
+      lower.includes('failed to fetch') ||
+      lower.includes('client is offline')
+    ) {
+      return 'Network error while saving attendance. Please check your internet connection and try again.';
+    }
+
+    if (lower.includes('server clock') || lower.includes('unable to verify server time')) {
+      return 'Unable to verify server time. Please check your connection and try again.';
+    }
+
     if (
       msg.includes('already punched out') ||
       msg.includes('Cannot punch out without an active punch-in record') ||
@@ -177,10 +204,6 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
       msg.includes('Unable to complete punch-in')
     ) {
       return msg;
-    }
-
-    if (lower.includes('server clock')) {
-      return 'Unable to verify server time. Please check your connection and try again.';
     }
 
     return fallback;
