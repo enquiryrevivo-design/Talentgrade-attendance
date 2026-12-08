@@ -5,7 +5,6 @@ import {
   LogIn,
   LogOut,
   FileEdit,
-  Trash2,
   Check,
   X,
   ExternalLink,
@@ -21,6 +20,7 @@ import { useHrNotifications } from '../context/HrNotificationContext';
 import { useAvailability } from '../context/AvailabilityContext';
 import { useToast } from '../components/Toast';
 import { CameraCaptureModal } from '../components/CameraCaptureModal';
+import { AttendancePhotoModal } from '../components/AttendancePhotoModal';
 import { SmartAttendanceRemindersCard } from '../components/SmartAttendanceRemindersCard';
 import { WorkingHoursAnalytics } from '../components/WorkingHoursAnalytics';
 import {
@@ -35,7 +35,6 @@ import {
   REGULARIZATION_REQUEST_TYPES,
   REGULARIZATION_TYPE_LABELS,
   RegularizationRequestType,
-  resolveAttendancePhotoDisplayState,
 } from '../types/hr';
 import {
   compressImageFile,
@@ -1300,88 +1299,13 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
       />
 
       {/* Private Attendance Photo Viewer Modal */}
-      {photoModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
-          <div className="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl tg-modal-panel">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
-              <div>
-                <h3 className="text-sm font-semibold">
-                  Attendance Photographs · {photoModal.record.employeeName} ({photoModal.record.date})
-                </h3>
-                <p className="text-xs text-zinc-500">
-                  {photoModal.record.timezone || 'Asia/Kolkata'} · Stored securely in TalentGrade
-                </p>
-              </div>
-              <button
-                onClick={() => setPhotoModal(null)}
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-zinc-500"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-5 grid sm:grid-cols-2 gap-4">
-              {(['in', 'out'] as const).map((side) => {
-                const photo = side === 'in' ? photoModal.inPhoto : photoModal.outPhoto;
-                const time = side === 'in' ? photoModal.record.punchInTime : photoModal.record.punchOutTime;
-                const photoId =
-                  side === 'in' ? photoModal.record.punchInPhotoId : photoModal.record.punchOutPhotoId;
-                const expiredFlag =
-                  side === 'in'
-                    ? photoModal.record.punchInPhotoExpired
-                    : photoModal.record.punchOutPhotoExpired;
-                const display = resolveAttendancePhotoDisplayState({
-                  photoId,
-                  photoDataUrl: photo?.dataUrl,
-                  expiredFlag,
-                  recordDate: photoModal.record.date,
-                  referenceTime: time,
-                });
-
-                return (
-                  <div key={side} className="space-y-2">
-                    <div className="flex items-center justify-between text-xs font-medium">
-                      <span>{side === 'in' ? 'Punch-In Photo' : 'Punch-Out Photo'}</span>
-                      <span className="font-mono text-zinc-500">
-                        {formatTimeDisplay(time, photoModal.record.timezone || mySchedule.timezone)}
-                      </span>
-                    </div>
-                    {display.status === 'available' && photo ? (
-                      <div className="space-y-2">
-                        <img
-                          src={display.dataUrl}
-                          alt={`${side} attendance`}
-                          className="w-full aspect-[4/3] object-cover rounded-xl border border-zinc-200 dark:border-zinc-800"
-                        />
-                        {employee.role === 'super_admin' && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeletePhoto(photo.id, side)}
-                            className="inline-flex items-center gap-1.5 text-xs text-[#B5121B] dark:text-red-400 hover:underline"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            Delete Retained Photo
-                          </button>
-                        )}
-                      </div>
-                    ) : display.status === 'expired' ? (
-                      <div className="aspect-[4/3] rounded-xl border border-dashed border-amber-300 dark:border-amber-800/70 bg-amber-50/40 dark:bg-amber-950/20 flex flex-col items-center justify-center p-4 text-center gap-2">
-                        <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-                        <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
-                          {display.message}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="aspect-[4/3] rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-xs text-zinc-400">
-                        {display.message}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      <AttendancePhotoModal
+        data={photoModal}
+        fallbackTimezone={mySchedule.timezone}
+        canDeleteRetainedPhoto={employee.role === 'super_admin'}
+        onClose={() => setPhotoModal(null)}
+        onDeletePhoto={handleDeletePhoto}
+      />
 
       {/* GPS Location Map Modal */}
       {mapModal && (
