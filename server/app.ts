@@ -223,6 +223,45 @@ export function createApiApp() {
     });
   });
 
+  // Authenticated backend diagnostic logging for attendance punch failures
+  app.post('/api/attendance/client-error', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const uid = req.authUser?.uid;
+      if (!uid) {
+        return res.status(401).json({ error: 'Unauthorized' });
+      }
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+      const action = body.action === 'punch_in' ? 'punch_in' : 'punch_out';
+      const sanitizeStr = (val: unknown, maxLen: number) =>
+        typeof val === 'string' ? val.trim().slice(0, maxLen) : '';
+
+      const referenceId = `att_err_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const logEntry = {
+        referenceId,
+        timestamp: new Date().toISOString(),
+        uid,
+        email: req.authUser?.email || '',
+        emailVerified: Boolean(req.authUser?.email_verified),
+        signInProvider: req.authUser?.firebase?.sign_in_provider || '',
+        action,
+        operation: sanitizeStr(body.operation, 32),
+        path: sanitizeStr(body.path, 200),
+        recordId: sanitizeStr(body.recordId, 160),
+        employeeId: sanitizeStr(body.employeeId, 128),
+        firebaseCode: sanitizeStr(body.firebaseCode, 64),
+        errorMessage: sanitizeStr(body.errorMessage, 500),
+        stack: sanitizeStr(body.stack, 2000),
+        timezone: sanitizeStr(body.timezone, 80),
+      };
+
+      console.error('[ATTENDANCE_CLIENT_ERROR]', JSON.stringify(logEntry));
+      return res.status(202).json({ ok: true, referenceId });
+    } catch (err) {
+      console.error('Failed to record attendance diagnostic error:', err);
+      return res.status(500).json({ error: 'Failed to record diagnostic error' });
+    }
+  });
+
   // Server-side Leave Accrual & Policy Engine (authoritative server clock)
   app.post('/api/leave/accrual/compute', requireAuth, (req: AuthenticatedRequest, res: Response) => {
     try {

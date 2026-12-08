@@ -54,6 +54,7 @@ import {
 } from '../lib/hrService';
 import { syncReminderSnapshotToServer } from '../lib/pushService';
 import { SmartAttendanceRemindersCard } from '../components/SmartAttendanceRemindersCard';
+import { WaterReminderPreferencesCard } from '../components/WaterReminderPreferencesCard';
 import { AdminSmartRemindersPanel } from '../components/AdminSmartRemindersPanel';
 import { AttendancePhotoRetentionPanel } from '../components/AttendancePhotoRetentionPanel';
 import { PWAInstallButton } from '../components/PWAInstallButton';
@@ -240,6 +241,7 @@ export function SettingsView() {
         </div>
 
         <SmartAttendanceRemindersCard />
+        <WaterReminderPreferencesCard />
       </div>
     );
   }
@@ -1429,6 +1431,7 @@ export function SettingsView() {
             <PWAInstallButton />
           </div>
           <SmartAttendanceRemindersCard />
+          <WaterReminderPreferencesCard />
         </div>
       )}
 

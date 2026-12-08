@@ -29,7 +29,9 @@ import { MyNotesView } from './views/MyNotesView';
 import { AvailabilityProvider } from './context/AvailabilityContext';
 import { CelebrationProvider } from './context/CelebrationContext';
 import { HrNotificationProvider } from './context/HrNotificationContext';
+import { WaterReminderProvider } from './context/WaterReminderContext';
 import { CelebrationWishModal } from './components/CelebrationWishModal';
+import { WaterReminderPopup } from './components/WaterReminderPopup';
 import { ensureDailyAttendancePhotoCleanup } from './lib/attendanceRetentionService';
 import { AppPage } from './types/hr';
 
@@ -220,6 +222,7 @@ function AppRouter() {
   return (
     <>
       <CelebrationWishModal />
+      <WaterReminderPopup />
       <AppShell activePage={activePage} onNavigate={setActivePage}>
         {renderPage()}
       </AppShell>
@@ -236,7 +239,9 @@ export default function App() {
             <AvailabilityProvider>
               <CelebrationProvider>
                 <HrNotificationProvider>
-                  <AppRouter />
+                  <WaterReminderProvider>
+                    <AppRouter />
+                  </WaterReminderProvider>
                 </HrNotificationProvider>
               </CelebrationProvider>
             </AvailabilityProvider>

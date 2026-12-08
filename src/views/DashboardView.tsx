@@ -201,7 +201,9 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
       r.status === 'Approved' &&
       (r.employeeId === employee.id || (Boolean(employee.uid) && r.employeeUid === employee.uid))
   );
-  const myTodayRecord = myPersonalAttendance.find((a) => a.date === todayStr);
+  const myTodayRecord =
+    myPersonalAttendance.find((a) => a.employeeId === employee.id && a.date === todayStr) ||
+    myPersonalAttendance.find((a) => a.date === todayStr);
   const myMonthRecords = myPersonalAttendance.filter((a) => a.date.startsWith(currentMonth));
   const myLeaves = leaves.filter((l) => l.employeeId === employee.id);
   const myLatestPayslip = payrolls.find((p) => p.employeeId === employee.id && p.status === 'Published');

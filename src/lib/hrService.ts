@@ -23,7 +23,7 @@ import {
   serverTimestamp,
   deleteField,
 } from 'firebase/firestore';
-import { db, auth, firebaseConfig, handleFirestoreError, OperationType } from './firebase';
+import { db, auth, authPersistenceReady, firebaseConfig, handleFirestoreError, OperationType } from './firebase';
 import {
   AttendanceCorrection,
   AttendancePhoto,
@@ -1642,6 +1642,89 @@ export async function deleteEmployeeAccount(
   }
 }
 
+function extractFirestoreErrorCode(err: unknown): string {
+  if (err && typeof err === 'object') {
+    const code = (err as { code?: unknown }).code;
+    if (typeof code === 'string' && code.trim()) return code.trim();
+  }
+  const msg = err instanceof Error ? err.message : String(err || '');
+  const lower = msg.toLowerCase();
+  if (lower.includes('missing or insufficient permissions') || lower.includes('permission-denied')) {
+    return 'permission-denied';
+  }
+  if (lower.includes('unauthenticated')) {
+    return 'unauthenticated';
+  }
+  return '';
+}
+
+function isTokenOrPermissionError(err: unknown): boolean {
+  const code = extractFirestoreErrorCode(err);
+  return code === 'permission-denied' || code === 'unauthenticated';
+}
+
+async function reportAttendanceClientError(params: {
+  action: 'punch_in' | 'punch_out';
+  operation: OperationType;
+  path: string;
+  recordId: string;
+  employeeId: string;
+  timezone?: string;
+  error: unknown;
+}): Promise<void> {
+  try {
+    const user = auth.currentUser;
+    if (!user) return;
+    const token = await user.getIdToken(false).catch(() => null);
+    if (!token) return;
+    const errObj = params.error instanceof Error ? params.error : null;
+    await fetch('/api/attendance/client-error', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        action: params.action,
+        operation: params.operation,
+        path: params.path,
+        recordId: params.recordId,
+        employeeId: params.employeeId,
+        timezone: params.timezone || '',
+        firebaseCode: extractFirestoreErrorCode(params.error),
+        errorMessage: errObj ? errObj.message : String(params.error || 'Unknown error'),
+        stack: errObj?.stack || '',
+      }),
+    }).catch(() => {});
+  } catch {
+    // Non-blocking diagnostic telemetry
+  }
+}
+
+async function ensureFreshAttendanceAuthUid(expectedEmployeeUid?: string): Promise<{
+  uid: string;
+  refreshToken: () => Promise<void>;
+}> {
+  await authPersistenceReady;
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Your session has expired. Please sign in again.');
+  }
+  if (expectedEmployeeUid && expectedEmployeeUid !== currentUser.uid) {
+    throw new Error('Session account mismatch detected. Please sign out and sign in again.');
+  }
+  // Ensure client SDK holds a valid, non-expired Firebase ID token before Firestore writes
+  await currentUser.getIdToken(false).catch(async () => {
+    await currentUser.getIdToken(true);
+  });
+  return {
+    uid: currentUser.uid,
+    refreshToken: async () => {
+      await currentUser.getIdToken(true);
+    },
+  };
+}
+
 export async function punchIn(params: {
   employee: Employee;
   settings: CompanySettings;
@@ -1650,6 +1733,8 @@ export async function punchIn(params: {
   lng: number;
   accuracy: number;
 }): Promise<AttendanceRecord> {
+  const authSession = await ensureFreshAttendanceAuthUid(params.employee.uid || undefined);
+  const actorUid = authSession.uid;
   const baseSchedule = getEffectiveSchedule(params.employee, params.settings);
   const serverClock = await fetchServerTime(baseSchedule.timezone);
   const dateStr = serverClock.localDate;
@@ -1664,78 +1749,127 @@ export async function punchIn(params: {
   const isLate = diffMinutes > (schedule.gracePeriodMinutes || 0);
   const lateByMinutes = isLate ? Math.max(1, diffMinutes) : 0;
 
+  let failedOperation = OperationType.CREATE;
+  let failedPath = `attendancePhotos/${photoId}`;
+
+  const runWithTokenRetry = async <T>(op: () => Promise<T>): Promise<T> => {
+    try {
+      return await op();
+    } catch (err) {
+      if (isTokenOrPermissionError(err)) {
+        await authSession.refreshToken().catch(() => {});
+        return await op();
+      }
+      throw err;
+    }
+  };
+
   try {
-    await setDoc(
-      doc(db, 'attendancePhotos', photoId),
-      cleanObject({
-        employeeId: params.employee.id,
-        employeeUid: params.employee.uid,
-        managerUid: params.employee.managerUid,
-        attendanceRecordId: recordId,
-        punchType: 'in',
-        date: dateStr,
-        capturedAt: serverTimestamp(),
-        mimeType: 'image/jpeg',
-        dataUrl: params.photoDataUrl,
+    await runWithTokenRetry(() =>
+      setDoc(
+        doc(db, 'attendancePhotos', photoId),
+        cleanObject({
+          employeeId: params.employee.id,
+          employeeUid: actorUid,
+          managerUid: params.employee.managerUid,
+          attendanceRecordId: recordId,
+          punchType: 'in',
+          date: dateStr,
+          capturedAt: serverTimestamp(),
+          mimeType: 'image/jpeg',
+          dataUrl: params.photoDataUrl,
+        })
+      )
+    );
+
+    failedOperation = OperationType.WRITE;
+    failedPath = `attendanceRecords/${recordId}`;
+
+    const createdRecord = await runWithTokenRetry(() =>
+      runTransaction(db, async (tx) => {
+        const recRef = doc(db, 'attendanceRecords', recordId);
+        const existingSnap = await tx.get(recRef);
+        if (existingSnap.exists() && existingSnap.data().punchInTime) {
+          throw new Error('You have already punched in today.');
+        }
+
+        const punchFields = cleanObject({
+          timezone: schedule.timezone,
+          punchInTime: serverClock.iso,
+          punchInLat: Number.isFinite(params.lat) ? params.lat : 0,
+          punchInLng: Number.isFinite(params.lng) ? params.lng : 0,
+          punchInAccuracy: Number.isFinite(params.accuracy) ? Math.round(params.accuracy) : 0,
+          punchInPhotoId: photoId,
+          workingMinutes: 0,
+          scheduledEndTime: schedule.officeEndTime,
+          expectedMinutes: schedule.scheduledMinutes,
+          status: (isLate ? 'Late' : 'Present') as AttendanceStatus,
+          isLate,
+          lateByMinutes,
+          isEarlyDeparture: false,
+          earlyDepartureMinutes: 0,
+          updatedAt: serverTimestamp(),
+        });
+
+        if (existingSnap.exists()) {
+          const existingData = existingSnap.data() as Omit<AttendanceRecord, 'id'>;
+          const needsUidLink =
+            existingData.employeeUid === params.employee.id && existingData.employeeUid !== actorUid;
+          const updateFields = needsUidLink ? { ...punchFields, employeeUid: actorUid } : punchFields;
+          tx.update(recRef, updateFields);
+          return {
+            id: recordId,
+            ...existingData,
+            ...(updateFields as Partial<AttendanceRecord>),
+          };
+        }
+
+        const payload = cleanObject({
+          employeeId: params.employee.id,
+          employeeUid: actorUid,
+          employeeName: params.employee.fullName,
+          department: params.employee.department,
+          managerUid: params.employee.managerUid,
+          date: dateStr,
+          ...punchFields,
+          createdAt: serverTimestamp(),
+        });
+
+        tx.set(recRef, payload);
+        return { id: recordId, ...(payload as Omit<AttendanceRecord, 'id'>) };
       })
     );
 
-    const createdRecord = await runTransaction(db, async (tx) => {
-      const recRef = doc(db, 'attendanceRecords', recordId);
-      const existingSnap = await tx.get(recRef);
-      if (existingSnap.exists() && existingSnap.data().punchInTime) {
-        throw new Error('You have already punched in today.');
-      }
-
-      const punchFields = cleanObject({
-        timezone: schedule.timezone,
-        punchInTime: serverClock.iso,
-        punchInLat: Number.isFinite(params.lat) ? params.lat : 0,
-        punchInLng: Number.isFinite(params.lng) ? params.lng : 0,
-        punchInAccuracy: Number.isFinite(params.accuracy) ? Math.round(params.accuracy) : 0,
-        punchInPhotoId: photoId,
-        workingMinutes: 0,
-        scheduledEndTime: schedule.officeEndTime,
-        expectedMinutes: schedule.scheduledMinutes,
-        status: (isLate ? 'Late' : 'Present') as AttendanceStatus,
-        isLate,
-        lateByMinutes,
-        isEarlyDeparture: false,
-        earlyDepartureMinutes: 0,
-        updatedAt: serverTimestamp(),
-      });
-
-      if (existingSnap.exists()) {
-        tx.update(recRef, punchFields);
-        const existingData = existingSnap.data() as Omit<AttendanceRecord, 'id'>;
-        return { id: recordId, ...existingData, ...(punchFields as Partial<AttendanceRecord>) };
-      }
-
-      const payload = cleanObject({
-        employeeId: params.employee.id,
-        employeeUid: params.employee.uid,
-        employeeName: params.employee.fullName,
-        department: params.employee.department,
-        managerUid: params.employee.managerUid,
-        date: dateStr,
-        ...punchFields,
-        createdAt: serverTimestamp(),
-      });
-
-      tx.set(recRef, payload);
-      return { id: recordId, ...(payload as Omit<AttendanceRecord, 'id'>) };
-    });
-
     await syncPunchInAvailability({
-      employee: params.employee,
+      employee: { ...params.employee, uid: actorUid },
       nowMs: serverClock.epochMs,
       nowIso: serverClock.iso,
     });
 
     return createdRecord;
   } catch (err) {
-    if (err instanceof Error && err.message.includes('already punched in')) throw err;
-    handleFirestoreError(err, OperationType.WRITE, `attendanceRecords/${recordId}`);
+    if (
+      err instanceof Error &&
+      (err.message.includes('already punched in') ||
+        err.message.includes('session has expired') ||
+        err.message.includes('Session account mismatch'))
+    ) {
+      throw err;
+    }
+    void reportAttendanceClientError({
+      action: 'punch_in',
+      operation: failedOperation,
+      path: failedPath,
+      recordId,
+      employeeId: params.employee.id,
+      timezone: schedule.timezone,
+      error: err,
+    });
+    try {
+      handleFirestoreError(err, failedOperation, failedPath);
+    } catch {
+      throw new Error('Unable to complete punch-in. Please contact your administrator.');
+    }
   }
 }
 
@@ -1748,104 +1882,152 @@ export async function punchOut(params: {
   lng: number;
   accuracy: number;
 }): Promise<AttendanceRecord> {
+  const authSession = await ensureFreshAttendanceAuthUid(params.employee.uid || undefined);
+  const actorUid = authSession.uid;
   const baseSchedule = getEffectiveSchedule(params.employee, params.settings);
   const serverClock = await fetchServerTime(baseSchedule.timezone);
   const photoId = makeSafeId('photo_out');
 
+  let failedOperation = OperationType.CREATE;
+  let failedPath = `attendancePhotos/${photoId}`;
+
+  const runWithTokenRetry = async <T>(op: () => Promise<T>): Promise<T> => {
+    try {
+      return await op();
+    } catch (err) {
+      if (isTokenOrPermissionError(err)) {
+        await authSession.refreshToken().catch(() => {});
+        return await op();
+      }
+      throw err;
+    }
+  };
+
   try {
-    await setDoc(
-      doc(db, 'attendancePhotos', photoId),
-      cleanObject({
-        employeeId: params.employee.id,
-        employeeUid: params.employee.uid,
-        managerUid: params.employee.managerUid,
-        attendanceRecordId: params.recordId,
-        punchType: 'out',
-        date: serverClock.localDate,
-        capturedAt: serverTimestamp(),
-        mimeType: 'image/jpeg',
-        dataUrl: params.photoDataUrl,
+    await runWithTokenRetry(() =>
+      setDoc(
+        doc(db, 'attendancePhotos', photoId),
+        cleanObject({
+          employeeId: params.employee.id,
+          employeeUid: actorUid,
+          managerUid: params.employee.managerUid,
+          attendanceRecordId: params.recordId,
+          punchType: 'out',
+          date: serverClock.localDate,
+          capturedAt: serverTimestamp(),
+          mimeType: 'image/jpeg',
+          dataUrl: params.photoDataUrl,
+        })
+      )
+    );
+
+    failedOperation = OperationType.UPDATE;
+    failedPath = `attendanceRecords/${params.recordId}`;
+
+    const updatedRecord = await runWithTokenRetry(() =>
+      runTransaction(db, async (tx) => {
+        const recRef = doc(db, 'attendanceRecords', params.recordId);
+        const snap = await tx.get(recRef);
+        if (!snap.exists() || !snap.data().punchInTime) {
+          throw new Error('Cannot punch out without an active punch-in record.');
+        }
+        const prev = snap.data() as AttendanceRecord;
+        if (prev.punchOutTime) {
+          throw new Error('You have already punched out for this shift.');
+        }
+
+        const daySchedule = getEffectiveSchedule(
+          params.employee,
+          params.settings,
+          prev.date || serverClock.localDate
+        );
+        const timings = evaluateAttendanceTimings({
+          punchInIso: prev.punchInTime || serverClock.iso,
+          punchOutIso: serverClock.iso,
+          schedule: daySchedule,
+        });
+
+        const workingMinutes = Math.max(0, Math.min(1440, timings.workingMinutes));
+        const fullDayMin = Math.round((daySchedule.fullDayMinHours || 8) * 60);
+        const effectiveIsLate = Boolean(prev.isLate || timings.isLate);
+
+        let nextStatus: AttendanceStatus = effectiveIsLate ? 'Late' : 'Present';
+        if (workingMinutes < fullDayMin) {
+          nextStatus = 'Half Day';
+        }
+
+        const safeLat = Number.isFinite(params.lat) ? params.lat : 0;
+        const safeLng = Number.isFinite(params.lng) ? params.lng : 0;
+        const safeAcc = Number.isFinite(params.accuracy) ? Math.round(params.accuracy) : 0;
+        const needsUidLink = prev.employeeUid === params.employee.id && prev.employeeUid !== actorUid;
+
+        const updatePayload = cleanObject({
+          ...(needsUidLink ? { employeeUid: actorUid } : {}),
+          punchOutTime: serverClock.iso,
+          punchOutLat: safeLat,
+          punchOutLng: safeLng,
+          punchOutAccuracy: safeAcc,
+          punchOutPhotoId: photoId,
+          workingMinutes,
+          scheduledEndTime: timings.scheduledEndTime,
+          expectedMinutes: timings.expectedMinutes,
+          isEarlyDeparture: timings.isEarlyDeparture,
+          earlyDepartureMinutes: timings.earlyDepartureMinutes,
+          status: nextStatus,
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.update(recRef, updatePayload);
+
+        return {
+          ...prev,
+          id: params.recordId,
+          ...(needsUidLink ? { employeeUid: actorUid } : {}),
+          punchOutTime: serverClock.iso,
+          punchOutLat: safeLat,
+          punchOutLng: safeLng,
+          punchOutAccuracy: safeAcc,
+          punchOutPhotoId: photoId,
+          workingMinutes,
+          scheduledEndTime: timings.scheduledEndTime,
+          expectedMinutes: timings.expectedMinutes,
+          isEarlyDeparture: timings.isEarlyDeparture,
+          earlyDepartureMinutes: timings.earlyDepartureMinutes,
+          status: nextStatus,
+        };
       })
     );
 
-    const updatedRecord = await runTransaction(db, async (tx) => {
-      const recRef = doc(db, 'attendanceRecords', params.recordId);
-      const snap = await tx.get(recRef);
-      if (!snap.exists() || !snap.data().punchInTime) {
-        throw new Error('Cannot punch out without an active punch-in record.');
-      }
-      const prev = snap.data() as AttendanceRecord;
-      if (prev.punchOutTime) {
-        throw new Error('You have already punched out for this shift.');
-      }
-
-      const daySchedule = getEffectiveSchedule(
-        params.employee,
-        params.settings,
-        prev.date || serverClock.localDate
-      );
-      const timings = evaluateAttendanceTimings({
-        punchInIso: prev.punchInTime || serverClock.iso,
-        punchOutIso: serverClock.iso,
-        schedule: daySchedule,
-      });
-
-      const workingMinutes = Math.max(0, Math.min(1440, timings.workingMinutes));
-      const fullDayMin = Math.round((daySchedule.fullDayMinHours || 8) * 60);
-      const effectiveIsLate = Boolean(prev.isLate || timings.isLate);
-
-      let nextStatus: AttendanceStatus = effectiveIsLate ? 'Late' : 'Present';
-      if (workingMinutes < fullDayMin) {
-        nextStatus = 'Half Day';
-      }
-
-      const safeLat = Number.isFinite(params.lat) ? params.lat : 0;
-      const safeLng = Number.isFinite(params.lng) ? params.lng : 0;
-      const safeAcc = Number.isFinite(params.accuracy) ? Math.round(params.accuracy) : 0;
-
-      tx.update(recRef, {
-        punchOutTime: serverClock.iso,
-        punchOutLat: safeLat,
-        punchOutLng: safeLng,
-        punchOutAccuracy: safeAcc,
-        punchOutPhotoId: photoId,
-        workingMinutes,
-        scheduledEndTime: timings.scheduledEndTime,
-        expectedMinutes: timings.expectedMinutes,
-        isEarlyDeparture: timings.isEarlyDeparture,
-        earlyDepartureMinutes: timings.earlyDepartureMinutes,
-        status: nextStatus,
-        updatedAt: serverTimestamp(),
-      });
-
-      return {
-        ...prev,
-        id: params.recordId,
-        punchOutTime: serverClock.iso,
-        punchOutLat: safeLat,
-        punchOutLng: safeLng,
-        punchOutAccuracy: safeAcc,
-        punchOutPhotoId: photoId,
-        workingMinutes,
-        scheduledEndTime: timings.scheduledEndTime,
-        expectedMinutes: timings.expectedMinutes,
-        isEarlyDeparture: timings.isEarlyDeparture,
-        earlyDepartureMinutes: timings.earlyDepartureMinutes,
-        status: nextStatus,
-      };
-    });
-
     await syncPunchOutAvailability({
-      employee: params.employee,
+      employee: { ...params.employee, uid: actorUid },
       nowIso: serverClock.iso,
     });
 
     return updatedRecord;
   } catch (err) {
-    if (err instanceof Error && (err.message.includes('Cannot punch out') || err.message.includes('already punched out'))) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('Cannot punch out') ||
+        err.message.includes('already punched out') ||
+        err.message.includes('session has expired') ||
+        err.message.includes('Session account mismatch'))
+    ) {
       throw err;
     }
-    handleFirestoreError(err, OperationType.UPDATE, `attendanceRecords/${params.recordId}`);
+    void reportAttendanceClientError({
+      action: 'punch_out',
+      operation: failedOperation,
+      path: failedPath,
+      recordId: params.recordId,
+      employeeId: params.employee.id,
+      timezone: baseSchedule.timezone,
+      error: err,
+    });
+    try {
+      handleFirestoreError(err, failedOperation, failedPath);
+    } catch {
+      throw new Error('Unable to complete punch-out. Please contact your administrator.');
+    }
   }
 }
 

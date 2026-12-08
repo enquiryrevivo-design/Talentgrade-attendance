@@ -170,6 +170,20 @@
   animation: tgToastSlide 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes tgWaterCountdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.tg-water-countdown {
+  transform-origin: left;
+  animation: tgWaterCountdown 15s linear forwards;
+}
+
 .tg-bar-grow {
   transform-box: fill-box;
   transform-origin: bottom;
@@ -236,6 +250,7 @@
   .tg-drawer-bottom,
   .tg-dropdown-enter,
   .tg-toast-enter,
+  .tg-water-countdown,
   .tg-bar-grow,
   .tg-shimmer,
   .tg-gradient-accent {

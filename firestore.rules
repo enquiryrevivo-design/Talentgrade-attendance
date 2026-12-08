@@ -764,6 +764,16 @@ service cloud.firestore {
         : '';
     }
 
+    function isOwningActiveEmployee(employeeId) {
+      return isActiveEmployee() &&
+        exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.employeeId == employeeId &&
+        exists(/databases/$(database)/documents/employees/$(employeeId)) &&
+        get(/databases/$(database)/documents/employees/$(employeeId)).data.status == 'Active' &&
+        get(/databases/$(database)/documents/employees/$(employeeId)).data.get('uid', '') == request.auth.uid &&
+        get(/databases/$(database)/documents/employees/$(employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId();
+    }
+
     function isValidExpenseClaim(data) {
       return data.keys().hasAll([
           'employeeId', 'employeeUid', 'employeeCode', 'employeeName', 'department',
@@ -1457,8 +1467,9 @@ service cloud.firestore {
           (
             get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.get('uid', '') == request.auth.uid ||
             (hasVerifiedEmail() &&
+             request.auth.token.email is string &&
              get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.get('uid', '') == '' &&
-             get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.email == request.auth.token.email)
+             get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.email.lower() == request.auth.token.email.lower())
           ))
       );
       allow update: if isValidId(uid) && isValidRoleEntry(incoming()) && (
@@ -1479,7 +1490,7 @@ service cloud.firestore {
         (isActiveEmployee() && resource == null) ||
         (resource != null && (
           existing().get('uid', '') == request.auth.uid ||
-          (hasVerifiedEmail() && existing().email == request.auth.token.email) ||
+          (hasVerifiedEmail() && request.auth.token.email is string && existing().email.lower() == request.auth.token.email.lower()) ||
           (isTeamLeader() && (
             existing().get('managerUid', '') == request.auth.uid ||
             hasLeaderPermission('canViewAllEmployees') ||
@@ -1499,12 +1510,12 @@ service cloud.firestore {
         hasLeaderPermission('canManagePromotions') ||
         hasLeaderPermission('canPostAnnouncements') ||
         resource.data.uid == request.auth.uid ||
-        (hasVerifiedEmail() && resource.data.email == request.auth.token.email) ||
+        (hasVerifiedEmail() && request.auth.token.email is string && resource.data.email.lower() == request.auth.token.email.lower()) ||
         resource.data.managerUid == request.auth.uid
       );
       allow create: if isValidId(employeeId) && isValidEmployee(incoming()) && incoming().createdAt == request.time && (
         isSuperAdmin() ||
-        (isBootstrappedAdmin() && incoming().email == request.auth.token.email && incoming().role == 'super_admin')
+        (isBootstrappedAdmin() && incoming().email.lower() == request.auth.token.email.lower() && incoming().role == 'super_admin')
       );
       allow update: if isValidId(employeeId) && (
         (isValidEmployee(incoming()) && incoming().createdAt == existing().createdAt && (
@@ -1514,7 +1525,7 @@ service cloud.firestore {
           (hasLeaderPermission('canManagePromotions') &&
             existing().get('companyId', 'talentgrade') == getCallerCompanyId() &&
             incoming().diff(existing()).affectedKeys().hasOnly(['department', 'designation', 'managerUid', 'updatedAt'])) ||
-          (hasVerifiedEmail() && existing().email == request.auth.token.email && (existing().get('uid', '') == '' || existing().get('uid', '') == request.auth.uid) &&
+          (hasVerifiedEmail() && request.auth.token.email is string && existing().email.lower() == request.auth.token.email.lower() && (existing().get('uid', '') == '' || existing().get('uid', '') == request.auth.uid) &&
             incoming().uid == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'mustChangePassword', 'failedLoginAttempts', 'lockedUntil', 'updatedAt'])) ||
           (hasAuth() && existing().get('uid', '') == request.auth.uid && existing().status == 'Active' &&
@@ -1527,8 +1538,9 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly(['mustChangePassword', 'updatedAt'])) ||
         (hasVerifiedEmail() &&
+          request.auth.token.email is string &&
           existing().get('uid', '') == '' &&
-          existing().email == request.auth.token.email &&
+          existing().email.lower() == request.auth.token.email.lower() &&
           existing().status == 'Active' &&
           incoming().uid == request.auth.uid &&
           incoming().mustChangePassword == false &&
@@ -1560,6 +1572,7 @@ service cloud.firestore {
         (isActiveEmployee() && resource == null) ||
         (resource != null && (
           existing().employeeUid == request.auth.uid ||
+          (existing().employeeUid == existing().employeeId && isOwningActiveEmployee(existing().employeeId)) ||
           (isTeamLeader() &&
             exists(/databases/$(database)/documents/employees/$(existing().employeeId)) &&
             get(/databases/$(database)/documents/employees/$(existing().employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId() &&
@@ -1578,11 +1591,9 @@ service cloud.firestore {
         ((hasLeaderPermission('canEditAttendance') || hasLeaderPermission('canApproveCorrections')) &&
           exists(/databases/$(database)/documents/employees/$(incoming().employeeId)) &&
           get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId()) ||
-        (isActiveEmployee() &&
+        (isOwningActiveEmployee(incoming().employeeId) &&
           incoming().employeeUid == request.auth.uid &&
-          recordId == (incoming().employeeId + '_' + incoming().date) &&
-          exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.employeeId == incoming().employeeId)
+          recordId == (incoming().employeeId + '_' + incoming().date))
       );
       allow update: if isValidId(recordId) && isValidAttendanceRecord(incoming()) && incoming().createdAt == existing().createdAt && (
         isSuperAdmin() ||
@@ -1591,27 +1602,42 @@ service cloud.firestore {
           incoming().date == existing().date &&
           exists(/databases/$(database)/documents/employees/$(existing().employeeId)) &&
           get(/databases/$(database)/documents/employees/$(existing().employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId()) ||
-        (isActiveEmployee() &&
-          existing().employeeUid == request.auth.uid &&
-          incoming().employeeUid == existing().employeeUid &&
+        (isOwningActiveEmployee(existing().employeeId) &&
+          incoming().employeeUid == request.auth.uid &&
           incoming().employeeId == existing().employeeId &&
           incoming().date == existing().date &&
-          recordId == (existing().employeeId + '_' + existing().date) &&
-          exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.employeeId == existing().employeeId && (
-          ((!( 'punchInTime' in existing() ) || existing().punchInTime == '') &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'timezone', 'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy',
-              'punchInPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
-              'status', 'isLate', 'lateByMinutes', 'isEarlyDeparture', 'earlyDepartureMinutes', 'updatedAt'
-            ])) ||
+          recordId == (existing().employeeId + '_' + existing().date) && (
+          ((!( 'punchInTime' in existing() ) || existing().punchInTime == '' || existing().punchInTime == null) && (
+            (existing().employeeUid == request.auth.uid &&
+              incoming().employeeUid == existing().employeeUid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'timezone', 'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy',
+                'punchInPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
+                'status', 'isLate', 'lateByMinutes', 'isEarlyDeparture', 'earlyDepartureMinutes', 'updatedAt'
+              ])) ||
+            (existing().employeeUid == existing().employeeId &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'employeeUid', 'timezone', 'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy',
+                'punchInPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
+                'status', 'isLate', 'lateByMinutes', 'isEarlyDeparture', 'earlyDepartureMinutes', 'updatedAt'
+              ]))
+          )) ||
           (('punchInTime' in existing() && existing().punchInTime is string && existing().punchInTime.size() > 0) &&
-            (!( 'punchOutTime' in existing() ) || existing().punchOutTime == '') &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
-              'punchOutPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
-              'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'updatedAt'
-            ]))
+            (!( 'punchOutTime' in existing() ) || existing().punchOutTime == '' || existing().punchOutTime == null) && (
+            (existing().employeeUid == request.auth.uid &&
+              incoming().employeeUid == existing().employeeUid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
+                'punchOutPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
+                'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'updatedAt'
+              ])) ||
+            (existing().employeeUid == existing().employeeId &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'employeeUid', 'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
+                'punchOutPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
+                'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'updatedAt'
+              ]))
+          ))
         ))
       );
       allow delete: if isSuperAdmin() && isValidId(recordId);
@@ -1632,8 +1658,10 @@ service cloud.firestore {
         isTeamLeader() ||
         resource.data.employeeUid == request.auth.uid
       );
-      allow create: if isValidId(photoId) && isValidAttendancePhoto(incoming()) && isActiveEmployee() &&
-        (incoming().employeeUid == request.auth.uid || isSuperAdmin());
+      allow create: if isValidId(photoId) && isValidAttendancePhoto(incoming()) && isActiveEmployee() && (
+        isSuperAdmin() ||
+        (isOwningActiveEmployee(incoming().employeeId) && incoming().employeeUid == request.auth.uid)
+      );
       allow update: if false;
       allow delete: if isSuperAdmin() && isValidId(photoId);
     }

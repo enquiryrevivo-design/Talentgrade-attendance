@@ -140,6 +140,52 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
     }
   };
 
+  const formatAttendanceModalError = (err: unknown): string => {
+    const fallback =
+      mode === 'out'
+        ? 'Unable to complete punch-out. Please contact your administrator.'
+        : 'Unable to complete punch-in. Please contact your administrator.';
+
+    if (!(err instanceof Error)) return fallback;
+    const msg = err.message.trim();
+    if (!msg) return fallback;
+
+    // Never expose raw Firebase JSON, authInfo, UIDs, emails, or internal collection paths
+    const lower = msg.toLowerCase();
+    if (
+      msg.startsWith('{') ||
+      lower.includes('authinfo') ||
+      lower.includes('userid') ||
+      lower.includes('operationtype') ||
+      lower.includes('missing or insufficient permissions') ||
+      lower.includes('permission-denied') ||
+      lower.includes('permission_denied') ||
+      lower.includes('firebaseerror') ||
+      lower.includes('attendancerecords/') ||
+      lower.includes('attendancephotos/')
+    ) {
+      return fallback;
+    }
+
+    if (
+      msg.includes('already punched out') ||
+      msg.includes('Cannot punch out without an active punch-in record') ||
+      msg.includes('already punched in') ||
+      msg.includes('session has expired') ||
+      msg.includes('Session account mismatch') ||
+      msg.includes('Unable to complete punch-out') ||
+      msg.includes('Unable to complete punch-in')
+    ) {
+      return msg;
+    }
+
+    if (lower.includes('server clock')) {
+      return 'Unable to verify server time. Please check your connection and try again.';
+    }
+
+    return fallback;
+  };
+
   const handleSubmit = async () => {
     if (!capturedPhoto || !coords) return;
     setSubmitting(true);
@@ -154,7 +200,7 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
       stopCamera();
       onClose();
     } catch (err: unknown) {
-      setSubmitError(err instanceof Error ? err.message : 'Failed to save attendance punch.');
+      setSubmitError(formatAttendanceModalError(err));
     } finally {
       setSubmitting(false);
     }
