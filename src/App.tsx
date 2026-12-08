@@ -25,6 +25,7 @@ import { SurveysView } from './views/SurveysView';
 import { PromotionsView } from './views/PromotionsView';
 import { AnnouncementsView } from './views/AnnouncementsView';
 import { TeamAvailabilityView } from './views/TeamAvailabilityView';
+import { MyNotesView } from './views/MyNotesView';
 import { AvailabilityProvider } from './context/AvailabilityContext';
 import { CelebrationProvider } from './context/CelebrationContext';
 import { HrNotificationProvider } from './context/HrNotificationContext';
@@ -46,6 +47,7 @@ const VALID_PAGES = new Set<AppPage>([
   'employees',
   'payroll',
   'celebrations',
+  'notes',
   'reports',
   'settings',
 ]);
@@ -204,6 +206,8 @@ function AppRouter() {
         return <PayrollView />;
       case 'celebrations':
         return <CelebrationsView />;
+      case 'notes':
+        return <MyNotesView />;
       case 'reports':
         return employee.role === 'employee' ? <DashboardView onNavigate={setActivePage} /> : <ReportsView />;
       case 'settings':

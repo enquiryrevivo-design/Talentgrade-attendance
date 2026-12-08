@@ -758,6 +758,12 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.employeeId)).data.get('companyId', 'talentgrade');
     }
 
+    function getCallerEmployeeId() {
+      return exists(/databases/$(database)/documents/roles/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.get('employeeId', '')
+        : '';
+    }
+
     function isValidExpenseClaim(data) {
       return data.keys().hasAll([
           'employeeId', 'employeeUid', 'employeeCode', 'employeeName', 'department',
@@ -820,7 +826,7 @@ service cloud.firestore {
         ]) &&
         isStringSize(data.assetTag, 1, 60) &&
         isStringSize(data.name, 1, 120) &&
-        data.category in ['Laptop', 'Desktop', 'Mobile phone', 'SIM card', 'Headset', 'Monitor', 'Keyboard', 'Mouse', 'ID card', 'Access card', 'Office equipment', 'Other'] &&
+        data.category in ['Laptop', 'Desktop', 'Mobile phone', 'SIM card', 'Monitor', 'Keyboard', 'Mouse', 'Headset', 'ID card', 'Access card', 'Furniture', 'Office equipment', 'Other'] &&
         isOptionalStringSize(data, 'brand', 80) &&
         isOptionalStringSize(data, 'model', 80) &&
         isOptionalStringSize(data, 'serialNumber', 100) &&
@@ -829,7 +835,7 @@ service cloud.firestore {
         (!( 'currency' in data ) || (data.currency in ['INR', 'AED'] && (data.companyId != 'mygrade' || data.currency == 'INR'))) &&
         (!( 'warrantyExpiry' in data ) || data.warrantyExpiry == '' || (data.warrantyExpiry is string && data.warrantyExpiry.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
         data.condition in ['New', 'Good', 'Fair', 'Damaged', 'Needs Repair'] &&
-        data.status in ['Available', 'Assigned', 'Under repair', 'Lost', 'Retired'] &&
+        data.status in ['Available', 'Assigned', 'Under repair', 'Damaged', 'Lost', 'Retired'] &&
         data.companyId in ['talentgrade', 'mygrade'] &&
         isOptionalStringSize(data, 'notes', 500) &&
         isOptionalStringSize(data, 'photoAssetId', 128) &&
@@ -852,8 +858,8 @@ service cloud.firestore {
           'acknowledged', 'returned', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'assetId', 'assetTag', 'assetName', 'assetCategory', 'serialNumber',
-          'photoAssetId', 'companyId', 'employeeId', 'employeeUid', 'employeeCode',
+          'assetId', 'assetTag', 'assetName', 'assetCategory', 'assetBrand', 'assetModel',
+          'serialNumber', 'photoAssetId', 'companyId', 'employeeId', 'employeeUid', 'employeeCode',
           'employeeName', 'department', 'managerUid', 'assignedDate', 'assignedByUid',
           'assignedByName', 'conditionOnAssign', 'assignRemarks', 'acknowledged',
           'acknowledgedByUid', 'acknowledgedByName', 'acknowledgedAtIso', 'acknowledgedAt',
@@ -864,7 +870,9 @@ service cloud.firestore {
         isStringSize(data.assetId, 1, 128) &&
         isStringSize(data.assetTag, 1, 60) &&
         isStringSize(data.assetName, 1, 120) &&
-        data.assetCategory in ['Laptop', 'Desktop', 'Mobile phone', 'SIM card', 'Headset', 'Monitor', 'Keyboard', 'Mouse', 'ID card', 'Access card', 'Office equipment', 'Other'] &&
+        data.assetCategory in ['Laptop', 'Desktop', 'Mobile phone', 'SIM card', 'Monitor', 'Keyboard', 'Mouse', 'Headset', 'ID card', 'Access card', 'Furniture', 'Office equipment', 'Other'] &&
+        isOptionalStringSize(data, 'assetBrand', 80) &&
+        isOptionalStringSize(data, 'assetModel', 80) &&
         isOptionalStringSize(data, 'serialNumber', 100) &&
         isOptionalStringSize(data, 'photoAssetId', 128) &&
         data.companyId in ['talentgrade', 'mygrade'] &&
@@ -2050,6 +2058,7 @@ service cloud.firestore {
         (isActiveEmployee() && resource == null) ||
         (resource != null && (
           existing().get('assignedToEmployeeUid', '') == request.auth.uid ||
+          (isActiveEmployee() && getCallerEmployeeId() != '' && existing().get('assignedToEmployeeId', '') == getCallerEmployeeId()) ||
           ((hasLeaderPermission('canManageAssets') || hasLeaderPermission('canManageLifecycle')) && existing().companyId == getCallerCompanyId())
         ))
       );
@@ -2057,6 +2066,7 @@ service cloud.firestore {
         isBootstrappedAdmin() ||
         isSuperAdmin() ||
         resource.data.assignedToEmployeeUid == request.auth.uid ||
+        (isActiveEmployee() && getCallerEmployeeId() != '' && resource.data.assignedToEmployeeId == getCallerEmployeeId()) ||
         ((hasLeaderPermission('canManageAssets') || hasLeaderPermission('canManageLifecycle')) && resource.data.companyId == getCallerCompanyId())
       );
       allow create: if isValidId(assetId) &&
@@ -2077,6 +2087,7 @@ service cloud.firestore {
         (isActiveEmployee() && resource == null) ||
         (resource != null && (
           existing().employeeUid == request.auth.uid ||
+          (isActiveEmployee() && getCallerEmployeeId() != '' && existing().employeeId == getCallerEmployeeId()) ||
           (isTeamLeader() && existing().companyId == getCallerCompanyId() && (
             existing().get('managerUid', '') == request.auth.uid ||
             hasLeaderPermission('canManageAssets') ||
@@ -2089,6 +2100,7 @@ service cloud.firestore {
         isBootstrappedAdmin() ||
         isSuperAdmin() ||
         resource.data.employeeUid == request.auth.uid ||
+        (isActiveEmployee() && getCallerEmployeeId() != '' && resource.data.employeeId == getCallerEmployeeId()) ||
         (isTeamLeader() && resource.data.companyId == getCallerCompanyId() && (
           resource.data.managerUid == request.auth.uid ||
           hasLeaderPermission('canManageAssets') ||
@@ -2111,7 +2123,8 @@ service cloud.firestore {
         incoming().employeeUid == existing().employeeUid &&
         incoming().companyId == existing().companyId && (
           (isActiveEmployee() &&
-            existing().employeeUid == request.auth.uid &&
+            (existing().employeeUid == request.auth.uid ||
+              (getCallerEmployeeId() != '' && existing().employeeId == getCallerEmployeeId())) &&
             existing().acknowledged == false &&
             existing().returned == false &&
             incoming().acknowledged == true &&

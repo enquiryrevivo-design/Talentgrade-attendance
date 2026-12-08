@@ -813,12 +813,13 @@ export const ASSET_CATEGORIES = [
   'Desktop',
   'Mobile phone',
   'SIM card',
-  'Headset',
   'Monitor',
   'Keyboard',
   'Mouse',
+  'Headset',
   'ID card',
   'Access card',
+  'Furniture',
   'Office equipment',
   'Other',
 ] as const;
@@ -829,6 +830,7 @@ export const ASSET_STATUSES = [
   'Available',
   'Assigned',
   'Under repair',
+  'Damaged',
   'Lost',
   'Retired',
 ] as const;
@@ -879,6 +881,8 @@ export interface AssetAssignment {
   assetTag: string;
   assetName: string;
   assetCategory: AssetCategory;
+  assetBrand?: string;
+  assetModel?: string;
   serialNumber?: string;
   photoAssetId?: string;
   companyId: CompanyId;
@@ -924,5 +928,6 @@ export type AppPage =
   | 'promotions'
   | 'announcements'
   | 'celebrations'
+  | 'notes'
   | 'reports'
   | 'settings';

@@ -6,12 +6,16 @@ import {
   Download,
   Edit3,
   Eye,
+  FileSpreadsheet,
   History,
   Laptop,
   PackageCheck,
   Plus,
+  RefreshCw,
   Search,
   ShieldCheck,
+  Upload,
+  UserCheck,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -48,12 +52,18 @@ import {
 import {
   acknowledgeAssetAssignment,
   ASSET_ACKNOWLEDGMENT_NOTICE,
+  ASSET_IMPORT_TEMPLATE_CSV,
   assignAssetToEmployee,
+  bulkImportAssets,
   computeEmployeeAssetClearance,
   createCompanyAsset,
   fetchAssetAssignments,
   fetchAssets,
+  parseAssetImportCsv,
+  ParsedAssetImportRow,
   returnAssignedAsset,
+  transferAssetToEmployee,
+  updateAssetStatus,
   updateCompanyAsset,
 } from '../lib/assetService';
 
@@ -61,9 +71,22 @@ const ASSET_STATUS_STYLE: Record<AssetStatus, string> = {
   Available: 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900',
   Assigned: 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-900',
   'Under repair': 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900',
+  Damaged: 'bg-orange-50 text-orange-800 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-900',
   Lost: 'bg-red-50 text-[#B5121B] border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900',
   Retired: 'bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700',
 };
+
+function downloadTemplateCsv() {
+  const blob = new Blob([ASSET_IMPORT_TEMPLATE_CSV], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'talentgrade_assets_import_template.csv';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
 
 export function AssetsView() {
   const { employee, settings } = useAuth();
@@ -99,6 +122,13 @@ export function AssetsView() {
   const [editingAsset, setEditingAsset] = useState<CompanyAsset | null>(null);
   const [savingAsset, setSavingAsset] = useState(false);
   const [assetPhoto, setAssetPhoto] = useState<UploadedAttachmentInfo | null>(null);
+  const [registrationMode, setRegistrationMode] = useState<'unassigned' | 'assigned'>('unassigned');
+  const [initialAssignmentForm, setInitialAssignmentForm] = useState({
+    employeeId: '',
+    assignedDate: todayLocal,
+    conditionOnAssign: 'Good' as AssetCondition,
+    assignRemarks: '',
+  });
   const [assetForm, setAssetForm] = useState({
     assetTag: '',
     name: '',
@@ -116,6 +146,12 @@ export function AssetsView() {
     notes: '',
   });
 
+  // Bulk Import CSV Modal
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importCsvText, setImportCsvText] = useState('');
+  const [importFileName, setImportFileName] = useState('');
+  const [importing, setImporting] = useState(false);
+
   // Assign Modal
   const [assignTarget, setAssignTarget] = useState<CompanyAsset | null>(null);
   const [assignForm, setAssignForm] = useState({
@@ -125,6 +161,25 @@ export function AssetsView() {
     assignRemarks: '',
   });
   const [assigning, setAssigning] = useState(false);
+
+  // Transfer Modal
+  const [transferTarget, setTransferTarget] = useState<CompanyAsset | null>(null);
+  const [transferForm, setTransferForm] = useState({
+    employeeId: '',
+    transferDate: todayLocal,
+    conditionOnTransfer: 'Good' as AssetCondition,
+    transferRemarks: '',
+  });
+  const [transferring, setTransferring] = useState(false);
+
+  // Quick Status Modal
+  const [statusTarget, setStatusTarget] = useState<CompanyAsset | null>(null);
+  const [statusForm, setStatusForm] = useState({
+    status: 'Available' as Exclude<AssetStatus, 'Assigned'>,
+    condition: 'Good' as AssetCondition,
+    notes: '',
+  });
+  const [updatingStatus, setUpdatingStatus] = useState(false);
 
   // Return Modal
   const [returnTarget, setReturnTarget] = useState<AssetAssignment | null>(null);
@@ -173,11 +228,32 @@ export function AssetsView() {
   useEffect(() => {
     if (canManageAssets && tab === 'my' && isSuperAdmin) {
       setTab('inventory');
+    } else if (!canManageAssets && tab !== 'my') {
+      setTab('my');
     }
   }, [canManageAssets, isSuperAdmin, tab]);
 
+  const assetById = useMemo(() => {
+    const map = new Map<string, CompanyAsset>();
+    for (const a of assets) map.set(a.id, a);
+    return map;
+  }, [assets]);
+
+  const employeeById = useMemo(() => {
+    const map = new Map<string, Employee>();
+    for (const emp of employees) map.set(emp.id, emp);
+    return map;
+  }, [employees]);
+
   const myAssignments = useMemo(
-    () => (employee ? assignments.filter((a) => a.employeeUid === employee.uid) : []),
+    () =>
+      employee
+        ? assignments.filter(
+            (a) =>
+              (Boolean(employee.uid) && a.employeeUid === employee.uid) ||
+              a.employeeId === employee.id
+          )
+        : [],
     [assignments, employee]
   );
 
@@ -196,21 +272,29 @@ export function AssetsView() {
       if (companyFilter !== 'all' && a.companyId !== companyFilter) return false;
       if (categoryFilter !== 'all' && a.category !== categoryFilter) return false;
       if (statusFilter !== 'all' && a.status !== statusFilter) return false;
-      if (employeeFilter !== 'all' && a.assignedToEmployeeId !== employeeFilter) return false;
+      if (employeeFilter === '__unassigned__') {
+        if (a.assignedToEmployeeId || a.status === 'Assigned') return false;
+      } else if (employeeFilter !== 'all' && a.assignedToEmployeeId !== employeeFilter) {
+        return false;
+      }
       if (search.trim()) {
         const q = search.toLowerCase();
+        const empCode = a.assignedToEmployeeId
+          ? employeeById.get(a.assignedToEmployeeId)?.employeeCode || ''
+          : '';
         return (
           a.assetTag.toLowerCase().includes(q) ||
           a.name.toLowerCase().includes(q) ||
           (a.brand || '').toLowerCase().includes(q) ||
           (a.model || '').toLowerCase().includes(q) ||
           (a.serialNumber || '').toLowerCase().includes(q) ||
-          (a.assignedToEmployeeName || '').toLowerCase().includes(q)
+          (a.assignedToEmployeeName || '').toLowerCase().includes(q) ||
+          empCode.toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [assets, companyFilter, categoryFilter, statusFilter, employeeFilter, search]);
+  }, [assets, companyFilter, categoryFilter, statusFilter, employeeFilter, search, employeeById]);
 
   const exitEmployeesWithClearance = useMemo(() => {
     if (!canManageAssets) return [];
@@ -229,12 +313,46 @@ export function AssetsView() {
       );
   }, [canManageAssets, employees, assignments, assets, companyFilter]);
 
+  const parsedImportPreview = useMemo<{
+    rows: ParsedAssetImportRow[];
+    fatalError?: string;
+  }>(() => {
+    if (!importModalOpen || !importCsvText.trim()) {
+      return { rows: [] };
+    }
+    return parseAssetImportCsv({
+      csvText: importCsvText,
+      defaultCompanyId: myCompanyId,
+      isSuperAdmin,
+      employees,
+      existingAssets: assets,
+      todayDate: todayLocal,
+    });
+  }, [importModalOpen, importCsvText, myCompanyId, isSuperAdmin, employees, assets, todayLocal]);
+
   if (!employee || !settings) return null;
+
+  const eligibleForInitialAssign = employees.filter(
+    (emp) => emp.status === 'Active' && normalizeCompanyId(emp.companyId) === assetForm.companyId
+  );
+  const selectedInitialEmployee = eligibleForInitialAssign.find(
+    (emp) => emp.id === initialAssignmentForm.employeeId
+  );
 
   const openCreateModal = () => {
     setEditingAsset(null);
     setAssetPhoto(null);
     const defaultCo = isSuperAdmin ? 'talentgrade' : myCompanyId;
+    const firstEligible = employees.find(
+      (emp) => emp.status === 'Active' && normalizeCompanyId(emp.companyId) === defaultCo
+    );
+    setRegistrationMode('unassigned');
+    setInitialAssignmentForm({
+      employeeId: firstEligible?.id || '',
+      assignedDate: todayLocal,
+      conditionOnAssign: 'Good',
+      assignRemarks: '',
+    });
     setAssetForm({
       assetTag: `AST-${String(assets.length + 1).padStart(3, '0')}`,
       name: '',
@@ -256,6 +374,7 @@ export function AssetsView() {
 
   const openEditModal = (asset: CompanyAsset) => {
     setEditingAsset(asset);
+    setRegistrationMode('unassigned');
     setAssetPhoto(
       asset.photoAssetId
         ? { assetId: asset.photoAssetId, fileName: 'Asset Photo', mimeType: 'image/jpeg' }
@@ -312,6 +431,19 @@ export function AssetsView() {
         });
         showToast('Asset details updated.', 'success');
       } else {
+        let initialAssignment;
+        if (registrationMode === 'assigned') {
+          if (!selectedInitialEmployee) {
+            throw new Error('Select an active employee from the same company.');
+          }
+          initialAssignment = {
+            targetEmployee: selectedInitialEmployee,
+            assignedDate: initialAssignmentForm.assignedDate,
+            conditionOnAssign: initialAssignmentForm.conditionOnAssign,
+            assignRemarks: initialAssignmentForm.assignRemarks,
+          };
+        }
+
         await createCompanyAsset({
           actor: employee,
           canManageAssets,
@@ -326,12 +458,23 @@ export function AssetsView() {
           currency: safeCurrency,
           warrantyExpiry: assetForm.warrantyExpiry,
           condition: assetForm.condition,
-          status: assetForm.status === 'Assigned' ? 'Available' : assetForm.status,
+          status:
+            registrationMode === 'assigned'
+              ? 'Assigned'
+              : assetForm.status === 'Assigned'
+              ? 'Available'
+              : assetForm.status,
           companyId: assetForm.companyId,
           notes: assetForm.notes,
           photoAssetId: assetPhoto?.assetId,
+          initialAssignment,
         });
-        showToast('Asset registered.', 'success');
+        showToast(
+          registrationMode === 'assigned' && selectedInitialEmployee
+            ? `Registered ${assetForm.assetTag} and assigned to ${selectedInitialEmployee.fullName}.`
+            : 'Asset registered.',
+          'success'
+        );
       }
       setAssetModalOpen(false);
       await loadData();
@@ -381,6 +524,86 @@ export function AssetsView() {
       showToast(err instanceof Error ? err.message : 'Assignment failed', 'error');
     } finally {
       setAssigning(false);
+    }
+  };
+
+  const openTransferModal = (asset: CompanyAsset) => {
+    const eligible = employees.filter(
+      (emp) =>
+        emp.status === 'Active' &&
+        normalizeCompanyId(emp.companyId) === asset.companyId &&
+        emp.id !== asset.assignedToEmployeeId
+    );
+    setTransferTarget(asset);
+    setTransferForm({
+      employeeId: eligible[0]?.id || '',
+      transferDate: todayLocal,
+      conditionOnTransfer: asset.condition,
+      transferRemarks: '',
+    });
+  };
+
+  const handleTransferSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!transferTarget) return;
+    const targetEmp = employees.find((emp) => emp.id === transferForm.employeeId);
+    if (!targetEmp) {
+      showToast('Select a different active employee from the same company.', 'error');
+      return;
+    }
+    setTransferring(true);
+    try {
+      await transferAssetToEmployee({
+        assetId: transferTarget.id,
+        targetEmployee: targetEmp,
+        actor: employee,
+        canManageAssets,
+        transferDate: transferForm.transferDate,
+        conditionOnTransfer: transferForm.conditionOnTransfer,
+        transferRemarks: transferForm.transferRemarks,
+      });
+      showToast(`Transferred ${transferTarget.assetTag} to ${targetEmp.fullName}.`, 'success');
+      setTransferTarget(null);
+      await loadData();
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Asset transfer failed', 'error');
+    } finally {
+      setTransferring(false);
+    }
+  };
+
+  const openStatusModal = (asset: CompanyAsset) => {
+    setStatusTarget(asset);
+    setStatusForm({
+      status: (asset.status === 'Assigned' ? 'Available' : asset.status) as Exclude<
+        AssetStatus,
+        'Assigned'
+      >,
+      condition: asset.condition,
+      notes: asset.notes || '',
+    });
+  };
+
+  const handleStatusSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!statusTarget) return;
+    setUpdatingStatus(true);
+    try {
+      await updateAssetStatus({
+        assetId: statusTarget.id,
+        actor: employee,
+        canManageAssets,
+        status: statusForm.status,
+        condition: statusForm.condition,
+        notes: statusForm.notes,
+      });
+      showToast(`Updated ${statusTarget.assetTag} status to ${statusForm.status}.`, 'success');
+      setStatusTarget(null);
+      await loadData();
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Could not update asset status', 'error');
+    } finally {
+      setUpdatingStatus(false);
     }
   };
 
@@ -455,43 +678,144 @@ export function AssetsView() {
     }
   };
 
+  const handleImportFileChange = (file: File) => {
+    setImportFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setImportCsvText(reader.result);
+      }
+    };
+    reader.onerror = () => {
+      showToast('Could not read the CSV file.', 'error');
+    };
+    reader.readAsText(file);
+  };
+
+  const handleConfirmBulkImport = async () => {
+    const validRows = parsedImportPreview.rows.filter((r) => r.valid);
+    if (validRows.length === 0) {
+      showToast('No valid rows to import.', 'error');
+      return;
+    }
+    setImporting(true);
+    try {
+      const result = await bulkImportAssets({
+        actor: employee,
+        canManageAssets,
+        rows: parsedImportPreview.rows,
+        existingAssets: assets,
+      });
+      if (result.failed.length > 0) {
+        showToast(
+          `Imported ${result.importedCount} asset(s) (${result.assignedCount} assigned). ${result.failed.length} row(s) failed.`,
+          'info'
+        );
+      } else {
+        showToast(
+          `Successfully imported ${result.importedCount} asset(s) (${result.assignedCount} assigned to employees).`,
+          'success'
+        );
+        setImportModalOpen(false);
+        setImportCsvText('');
+        setImportFileName('');
+      }
+      await loadData();
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Bulk import failed', 'error');
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const handleExportCsv = () => {
     if (tab === 'my') {
       exportToCsv(
         `my_assets_${todayLocal}.csv`,
-        ['Asset Tag', 'Name', 'Category', 'Serial', 'Company', 'Assigned Date', 'Condition', 'Acknowledged', 'Returned', 'Return Date'],
-        myAssignments.map((a) => [
-          a.assetTag,
-          a.assetName,
-          a.assetCategory,
-          a.serialNumber || '',
-          getCompanyShortName(a.companyId),
-          a.assignedDate,
-          a.conditionOnAssign,
-          a.acknowledged ? `Yes (${a.acknowledgedAtIso || ''})` : 'Pending',
-          a.returned ? 'Returned' : 'In Custody',
-          a.returnDate || '',
-        ])
+        [
+          'Asset Tag',
+          'Name',
+          'Category',
+          'Brand',
+          'Model',
+          'Serial',
+          'Company',
+          'Asset Status',
+          'Assigned Date',
+          'Condition',
+          'Acknowledgement',
+          'Return Status',
+          'Return Date',
+        ],
+        myAssignments.map((a) => {
+          const linked = assetById.get(a.assetId);
+          return [
+            a.assetTag,
+            a.assetName,
+            a.assetCategory,
+            linked?.brand || a.assetBrand || '',
+            linked?.model || a.assetModel || '',
+            linked?.serialNumber || a.serialNumber || '',
+            getCompanyShortName(a.companyId),
+            a.returned ? 'Returned' : linked?.status || 'Assigned',
+            a.assignedDate,
+            linked?.condition || a.conditionOnAssign,
+            a.acknowledged ? `Acknowledged (${a.acknowledgedAtIso || ''})` : 'Pending Acknowledgement',
+            a.returned ? 'Returned' : 'In Custody',
+            a.returnDate || '',
+          ];
+        })
       );
     } else {
       exportToCsv(
         `company_assets_${todayLocal}.csv`,
-        ['Asset Tag', 'Name', 'Category', 'Brand', 'Model', 'Serial Number', 'Company', 'Status', 'Condition', 'Assigned To', 'Purchase Cost', 'Currency', 'Warranty Expiry'],
-        filteredAssets.map((a) => [
-          a.assetTag,
-          a.name,
-          a.category,
-          a.brand || '',
-          a.model || '',
-          a.serialNumber || '',
-          getCompanyShortName(a.companyId),
-          a.status,
-          a.condition,
-          a.assignedToEmployeeName || 'Unassigned',
-          a.purchaseCost ?? '',
-          a.currency || '',
-          a.warrantyExpiry || '',
-        ])
+        [
+          'Asset Tag',
+          'Name',
+          'Category',
+          'Brand',
+          'Model',
+          'Serial Number',
+          'Company',
+          'Status',
+          'Condition',
+          'Assigned To',
+          'Employee Code',
+          'Acknowledgement',
+          'Purchase Cost',
+          'Currency',
+          'Warranty Expiry',
+        ],
+        filteredAssets.map((a) => {
+          const activeAsg = a.currentAssignmentId
+            ? assignments.find((asg) => asg.id === a.currentAssignmentId)
+            : undefined;
+          const empCode =
+            activeAsg?.employeeCode ||
+            (a.assignedToEmployeeId ? employeeById.get(a.assignedToEmployeeId)?.employeeCode : '') ||
+            '';
+          return [
+            a.assetTag,
+            a.name,
+            a.category,
+            a.brand || '',
+            a.model || '',
+            a.serialNumber || '',
+            getCompanyShortName(a.companyId),
+            a.status,
+            a.condition,
+            a.assignedToEmployeeName || 'Unassigned',
+            empCode,
+            a.status === 'Assigned'
+              ? activeAsg?.acknowledged
+                ? `Acknowledged (${activeAsg.acknowledgedAtIso?.slice(0, 10) || ''})`
+                : 'Pending Acknowledgement'
+              : '—',
+            a.purchaseCost ?? '',
+            a.currency || '',
+            a.warrantyExpiry || '',
+          ];
+        })
       );
     }
     showToast('Asset report exported to CSV.', 'success');
@@ -502,16 +826,26 @@ export function AssetsView() {
     0
   );
 
+  const damagedAssetCount = assets.filter((a) => a.status === 'Damaged').length;
+  const underRepairAssetCount = assets.filter((a) => a.status === 'Under repair').length;
+  const validImportCount = parsedImportPreview.rows.filter((r) => r.valid).length;
+  const invalidImportCount = parsedImportPreview.rows.length - validImportCount;
+
+  const selectedAssignEmployee = employees.find((e) => e.id === assignForm.employeeId);
+  const selectedTransferEmployee = employees.find((e) => e.id === transferForm.employeeId);
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-display font-semibold text-zinc-950 dark:text-zinc-100">
-            Asset Management System
+            {canManageAssets ? 'Asset Management System' : 'My Assets'}
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Company equipment registry, custody assignment, employee receipt confirmation, returns &amp; exit clearance
+            {canManageAssets
+              ? 'Company equipment registry, custody assignment, transfers, employee receipt confirmation, returns & exit clearance'
+              : 'Company assets assigned to you, digital custody confirmation, and assignment history'}
           </p>
         </div>
 
@@ -525,20 +859,30 @@ export function AssetsView() {
             Export CSV
           </button>
           {canManageAssets && (
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="min-h-[42px] px-5 py-2 rounded-xl bg-[#B5121B] hover:bg-[#960E16] text-white text-xs font-semibold inline-flex items-center gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              Register Asset
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(true)}
+                className="min-h-[42px] px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium inline-flex items-center gap-2 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                Bulk Import CSV
+              </button>
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="min-h-[42px] px-5 py-2 rounded-xl bg-[#B5121B] hover:bg-[#960E16] text-white text-xs font-semibold inline-flex items-center gap-2"
+              >
+                <Plus className="w-4 h-4" />
+                Register Asset
+              </button>
+            </>
           )}
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-200/70 dark:bg-zinc-800 text-xs overflow-x-auto">
+      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-200/70 dark:bg-zinc-800 text-xs overflow-x-auto max-w-full">
         <button
           type="button"
           onClick={() => setTab('my')}
@@ -551,7 +895,7 @@ export function AssetsView() {
           My Assets ({myActiveAssignments.length})
           {myPendingAckCount > 0 && (
             <span className="px-1.5 py-0.5 rounded-full bg-[#B5121B] text-white text-[10px] font-mono">
-              {myPendingAckCount} new
+              {myPendingAckCount} pending
             </span>
           )}
         </button>
@@ -597,10 +941,10 @@ export function AssetsView() {
               <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div>
                 <div className="font-semibold text-amber-950 dark:text-amber-200">
-                  {myPendingAckCount} assigned asset{myPendingAckCount === 1 ? '' : 's'} awaiting custody confirmation
+                  {myPendingAckCount} assigned asset{myPendingAckCount === 1 ? '' : 's'} pending custody acknowledgement
                 </div>
                 <p className="text-amber-800 dark:text-amber-300 mt-0.5">
-                  Review each asset&apos;s tag, serial number, and condition below and confirm digital receipt.
+                  Review each asset&apos;s tag, brand/model, serial number, and condition below and confirm digital receipt.
                 </p>
               </div>
             </div>
@@ -614,7 +958,7 @@ export function AssetsView() {
             {loading ? (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {[0, 1, 2].map((i) => (
-                  <div key={i} className="h-36 rounded-2xl tg-shimmer" />
+                  <div key={i} className="h-44 rounded-2xl tg-shimmer" />
                 ))}
               </div>
             ) : myActiveAssignments.length === 0 ? (
@@ -623,86 +967,139 @@ export function AssetsView() {
               </div>
             ) : (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {myActiveAssignments.map((asg) => (
-                  <div
-                    key={asg.id}
-                    className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3 text-xs tg-card-hover"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="font-mono text-[11px] font-bold text-[#B5121B] dark:text-red-400">
-                          {asg.assetTag}
-                        </span>
-                        <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-100 mt-0.5">
-                          {asg.assetName}
-                        </h3>
-                        <p className="text-[11px] text-zinc-500">{asg.assetCategory}</p>
-                      </div>
-                      <CompanyBadge companyId={asg.companyId} />
-                    </div>
+                {myActiveAssignments.map((asg) => {
+                  const linked = assetById.get(asg.assetId);
+                  const brandModel = [linked?.brand || asg.assetBrand, linked?.model || asg.assetModel]
+                    .filter(Boolean)
+                    .join(' · ');
+                  const serialDisplay = linked?.serialNumber || asg.serialNumber || '—';
+                  const currentCondition = linked?.condition || asg.conditionOnAssign;
+                  const assetStatus: AssetStatus = linked?.status || 'Assigned';
+                  const photoId = asg.photoAssetId || linked?.photoAssetId;
+                  const employeeNotes = [asg.assignRemarks, linked?.notes].filter(Boolean);
 
-                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800 text-[11px]">
-                      <div>
-                        <div className="text-zinc-500">Serial Number</div>
-                        <div className="font-mono font-medium">{asg.serialNumber || '—'}</div>
-                      </div>
-                      <div>
-                        <div className="text-zinc-500">Condition</div>
-                        <div className="font-medium">{asg.conditionOnAssign}</div>
-                      </div>
-                      <div>
-                        <div className="text-zinc-500">Assigned Date</div>
-                        <div className="font-mono">{asg.assignedDate}</div>
-                      </div>
-                      <div>
-                        <div className="text-zinc-500">Custody Status</div>
-                        <div className="font-semibold">
-                          {asg.acknowledged ? (
-                            <span className="text-emerald-700 dark:text-emerald-400">Confirmed</span>
-                          ) : (
-                            <span className="text-amber-600 dark:text-amber-400">Awaiting Confirmation</span>
-                          )}
+                  return (
+                    <div
+                      key={asg.id}
+                      className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3 text-xs tg-card-hover flex flex-col justify-between"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="font-mono text-[11px] font-bold text-[#B5121B] dark:text-red-400">
+                              {asg.assetTag}
+                            </span>
+                            <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-100 mt-0.5 truncate">
+                              {asg.assetName}
+                            </h3>
+                            <p className="text-[11px] text-zinc-500 truncate">
+                              {asg.assetCategory}
+                              {brandModel ? ` · ${brandModel}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            <CompanyBadge companyId={asg.companyId} />
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${ASSET_STATUS_STYLE[assetStatus]}`}
+                            >
+                              {assetStatus}
+                            </span>
+                          </div>
                         </div>
+
+                        <div className="grid grid-cols-2 gap-2.5 pt-2.5 border-t border-zinc-100 dark:border-zinc-800 text-[11px]">
+                          <div>
+                            <div className="text-zinc-500">Serial Number</div>
+                            <div className="font-mono font-medium truncate" title={serialDisplay}>
+                              {serialDisplay}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-zinc-500">Condition</div>
+                            <div className="font-medium">{currentCondition}</div>
+                          </div>
+                          <div>
+                            <div className="text-zinc-500">Assigned Date</div>
+                            <div className="font-mono">{asg.assignedDate}</div>
+                          </div>
+                          <div>
+                            <div className="text-zinc-500">Acknowledgement</div>
+                            <div className="font-semibold">
+                              {asg.acknowledged ? (
+                                <span className="text-emerald-700 dark:text-emerald-400">Acknowledged</span>
+                              ) : (
+                                <span className="text-amber-600 dark:text-amber-400">
+                                  Pending Acknowledgement
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {employeeNotes.length > 0 && (
+                          <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200/80 dark:border-zinc-800 text-[11px] text-zinc-600 dark:text-zinc-300 space-y-1">
+                            {asg.assignRemarks && (
+                              <div>
+                                <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                                  Assignment Note:{' '}
+                                </span>
+                                {asg.assignRemarks}
+                              </div>
+                            )}
+                            {linked?.notes && linked.notes !== asg.assignRemarks && (
+                              <div>
+                                <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                                  Asset Note:{' '}
+                                </span>
+                                {linked.notes}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-2 pt-1">
+                        {asg.acknowledged ? (
+                          <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                            <span>
+                              Acknowledged on{' '}
+                              <span className="font-mono">
+                                {asg.acknowledgedAtIso?.slice(0, 10) || asg.assignedDate}
+                              </span>
+                            </span>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAckTarget(asg);
+                              setAckChecked(false);
+                            }}
+                            className="w-full min-h-[40px] rounded-xl bg-[#B5121B] hover:bg-[#960E16] text-white font-semibold inline-flex items-center justify-center gap-1.5"
+                          >
+                            <ShieldCheck className="w-4 h-4" />
+                            Confirm Asset Receipt
+                          </button>
+                        )}
+
+                        {photoId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPreviewTitle(`${asg.assetTag} · ${asg.assetName}`);
+                              setPreviewAssetId(photoId);
+                            }}
+                            className="w-full min-h-[34px] rounded-lg border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium inline-flex items-center justify-center gap-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            View Asset Photo
+                          </button>
+                        )}
                       </div>
                     </div>
-
-                    {asg.acknowledged ? (
-                      <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>
-                          Receipt confirmed on{' '}
-                          <span className="font-mono">{asg.acknowledgedAtIso?.slice(0, 10) || asg.assignedDate}</span>
-                        </span>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAckTarget(asg);
-                          setAckChecked(false);
-                        }}
-                        className="w-full min-h-[40px] rounded-xl bg-[#B5121B] hover:bg-[#960E16] text-white font-semibold inline-flex items-center justify-center gap-1.5"
-                      >
-                        <ShieldCheck className="w-4 h-4" />
-                        Confirm Asset Receipt
-                      </button>
-                    )}
-
-                    {asg.photoAssetId && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPreviewTitle(`${asg.assetTag} · ${asg.assetName}`);
-                          setPreviewAssetId(asg.photoAssetId!);
-                        }}
-                        className="w-full min-h-[34px] rounded-lg border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium inline-flex items-center justify-center gap-1.5"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        View Asset Photo
-                      </button>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -718,41 +1115,66 @@ export function AssetsView() {
                   <thead>
                     <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/50 text-zinc-500">
                       <th className="py-3 px-4">Asset</th>
+                      <th className="py-3 px-4">Brand · Model · Serial</th>
                       <th className="py-3 px-4">Assigned</th>
-                      <th className="py-3 px-4">Receipt Confirmed</th>
-                      <th className="py-3 px-4">Return Status</th>
-                      <th className="py-3 px-4">Remarks</th>
+                      <th className="py-3 px-4">Acknowledgement</th>
+                      <th className="py-3 px-4">Status / Return</th>
+                      <th className="py-3 px-4">Notes</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                    {myAssignments.map((a) => (
-                      <tr key={a.id}>
-                        <td className="py-3 px-4">
-                          <div className="font-mono font-semibold">{a.assetTag}</div>
-                          <div className="text-zinc-500">{a.assetName}</div>
-                        </td>
-                        <td className="py-3 px-4 font-mono">
-                          {a.assignedDate} ({a.conditionOnAssign})
-                        </td>
-                        <td className="py-3 px-4">
-                          {a.acknowledged
-                            ? `Confirmed (${a.acknowledgedAtIso?.slice(0, 10) || ''})`
-                            : 'Pending'}
-                        </td>
-                        <td className="py-3 px-4">
-                          {a.returned ? (
-                            <span className="font-mono text-emerald-700 dark:text-emerald-400">
-                              Returned {a.returnDate} ({a.returnCondition})
-                            </span>
-                          ) : (
-                            <span className="text-sky-700 dark:text-sky-400 font-medium">In Custody</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-zinc-500">
-                          {a.returnRemarks || a.assignRemarks || '—'}
-                        </td>
-                      </tr>
-                    ))}
+                    {myAssignments.map((a) => {
+                      const linked = assetById.get(a.assetId);
+                      const brandModel = [linked?.brand || a.assetBrand, linked?.model || a.assetModel]
+                        .filter(Boolean)
+                        .join(' · ');
+                      const serial = linked?.serialNumber || a.serialNumber || '—';
+                      return (
+                        <tr key={a.id}>
+                          <td className="py-3 px-4">
+                            <div className="font-mono font-semibold">{a.assetTag}</div>
+                            <div className="text-zinc-700 dark:text-zinc-300">{a.assetName}</div>
+                            <div className="text-[11px] text-zinc-500">{a.assetCategory}</div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div>{brandModel || '—'}</div>
+                            <div className="font-mono text-[11px] text-zinc-500">S/N: {serial}</div>
+                          </td>
+                          <td className="py-3 px-4 font-mono whitespace-nowrap">
+                            {a.assignedDate} ({a.conditionOnAssign})
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            {a.acknowledged ? (
+                              <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                                Acknowledged ({a.acknowledgedAtIso?.slice(0, 10) || a.assignedDate})
+                              </span>
+                            ) : (
+                              <span className="text-amber-600 dark:text-amber-400 font-medium">
+                                Pending Acknowledgement
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            {a.returned ? (
+                              <span className="font-mono text-zinc-700 dark:text-zinc-300">
+                                Returned {a.returnDate} ({a.returnCondition})
+                              </span>
+                            ) : (
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
+                                  ASSET_STATUS_STYLE[linked?.status || 'Assigned']
+                                }`}
+                              >
+                                {linked?.status || 'Assigned'}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-zinc-500 max-w-xs">
+                            {a.returnRemarks || a.assignRemarks || linked?.notes || '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -785,8 +1207,13 @@ export function AssetsView() {
             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
               <div className="text-[11px] text-zinc-500">Under Repair</div>
               <div className="text-xl font-bold font-mono tabular-nums mt-1 text-amber-600 dark:text-amber-400">
-                {assets.filter((a) => a.status === 'Under repair').length}
+                {underRepairAssetCount}
               </div>
+              {damagedAssetCount > 0 && (
+                <div className="text-[10px] text-orange-600 dark:text-orange-400 font-mono mt-0.5">
+                  + {damagedAssetCount} Damaged
+                </div>
+              )}
             </div>
             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 tg-card-hover">
               <div className="text-[11px] text-zinc-500">Lost / Retired</div>
@@ -860,9 +1287,10 @@ export function AssetsView() {
               className="min-h-[38px] px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
             >
               <option value="all">All Assignees</option>
+              <option value="__unassigned__">Unassigned Only</option>
               {employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
-                  {emp.fullName}
+                  {emp.fullName} ({emp.employeeCode})
                 </option>
               ))}
             </select>
@@ -879,8 +1307,10 @@ export function AssetsView() {
             ) : filteredAssets.length === 0 ? (
               <div className="p-12 text-center space-y-2">
                 <Laptop className="w-8 h-8 text-zinc-300 dark:text-zinc-700 mx-auto" />
-                <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">No assets registered</p>
-                <p className="text-xs text-zinc-500">Click &quot;Register Asset&quot; to add company equipment.</p>
+                <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">No matching assets found</p>
+                <p className="text-xs text-zinc-500">
+                  Adjust your filters or click &quot;Register Asset&quot; to add company equipment.
+                </p>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -891,7 +1321,7 @@ export function AssetsView() {
                       <th className="py-3 px-4 font-medium">Company</th>
                       <th className="py-3 px-4 font-medium">Category · Serial</th>
                       <th className="py-3 px-4 font-medium">Status · Condition</th>
-                      <th className="py-3 px-4 font-medium">Assigned Employee</th>
+                      <th className="py-3 px-4 font-medium">Assigned Employee &amp; Receipt</th>
                       <th className="py-3 px-4 font-medium text-right">Actions</th>
                     </tr>
                   </thead>
@@ -900,10 +1330,20 @@ export function AssetsView() {
                       const activeAsg = a.currentAssignmentId
                         ? assignments.find((asg) => asg.id === a.currentAssignmentId)
                         : undefined;
+                      const assignedEmpCode =
+                        activeAsg?.employeeCode ||
+                        (a.assignedToEmployeeId
+                          ? employeeById.get(a.assignedToEmployeeId)?.employeeCode
+                          : undefined);
                       return (
-                        <tr key={a.id} className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors align-top">
+                        <tr
+                          key={a.id}
+                          className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors align-top"
+                        >
                           <td className="py-3 px-4">
-                            <div className="font-mono font-bold text-zinc-950 dark:text-zinc-100">{a.assetTag}</div>
+                            <div className="font-mono font-bold text-zinc-950 dark:text-zinc-100">
+                              {a.assetTag}
+                            </div>
                             <div className="font-semibold text-zinc-800 dark:text-zinc-200">{a.name}</div>
                             {(a.brand || a.model) && (
                               <div className="text-[11px] text-zinc-500">
@@ -935,16 +1375,28 @@ export function AssetsView() {
                           </td>
                           <td className="py-3 px-4">
                             {a.status === 'Assigned' && a.assignedToEmployeeName ? (
-                              <div>
-                                <div className="font-semibold">{a.assignedToEmployeeName}</div>
-                                <div className="text-[11px] text-zinc-500">
+                              <div className="space-y-0.5">
+                                <div className="font-semibold">
+                                  {a.assignedToEmployeeName}
+                                  {assignedEmpCode && (
+                                    <span className="ml-1 font-mono text-[11px] font-normal text-zinc-500">
+                                      ({assignedEmpCode})
+                                    </span>
+                                  )}
+                                </div>
+                                {activeAsg?.assignedDate && (
+                                  <div className="text-[11px] font-mono text-zinc-500">
+                                    Since {activeAsg.assignedDate}
+                                  </div>
+                                )}
+                                <div className="text-[11px]">
                                   {activeAsg?.acknowledged ? (
-                                    <span className="text-emerald-700 dark:text-emerald-400">
-                                      Receipt Confirmed ({activeAsg.acknowledgedAtIso?.slice(0, 10)})
+                                    <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                                      Acknowledged ({activeAsg.acknowledgedAtIso?.slice(0, 10)})
                                     </span>
                                   ) : (
-                                    <span className="text-amber-600 dark:text-amber-400">
-                                      Pending Acknowledgment
+                                    <span className="text-amber-600 dark:text-amber-400 font-medium">
+                                      Pending Acknowledgement
                                     </span>
                                   )}
                                 </div>
@@ -966,13 +1418,35 @@ export function AssetsView() {
                                 </button>
                               )}
                               {a.status === 'Assigned' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openTransferModal(a)}
+                                    title="Transfer to another employee"
+                                    className="min-h-[32px] px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-semibold inline-flex items-center gap-1"
+                                  >
+                                    <ArrowLeftRight className="w-3.5 h-3.5" />
+                                    Transfer
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openReturnModalByAsset(a)}
+                                    className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#B5121B] hover:bg-[#960E16] text-white font-semibold inline-flex items-center gap-1"
+                                  >
+                                    <PackageCheck className="w-3.5 h-3.5" />
+                                    Return
+                                  </button>
+                                </>
+                              )}
+                              {a.status !== 'Assigned' && (
                                 <button
                                   type="button"
-                                  onClick={() => openReturnModalByAsset(a)}
-                                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#B5121B] hover:bg-[#960E16] text-white font-semibold inline-flex items-center gap-1"
+                                  onClick={() => openStatusModal(a)}
+                                  title="Update Asset Status"
+                                  className="min-h-[32px] px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-medium inline-flex items-center gap-1"
                                 >
-                                  <ArrowLeftRight className="w-3.5 h-3.5" />
-                                  Return
+                                  <RefreshCw className="w-3.5 h-3.5" />
+                                  Status
                                 </button>
                               )}
                               <button
@@ -1133,7 +1607,7 @@ export function AssetsView() {
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
           <form
             onSubmit={handleSaveAsset}
-            className="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col tg-modal-panel"
+            className="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col tg-modal-panel"
           >
             <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <h3 className="text-base font-semibold">
@@ -1153,11 +1627,18 @@ export function AssetsView() {
                     value={assetForm.companyId}
                     onChange={(e) => {
                       const nextCo = e.target.value as CompanyId;
+                      const nextFirstEmp = employees.find(
+                        (emp) => emp.status === 'Active' && normalizeCompanyId(emp.companyId) === nextCo
+                      );
                       setAssetForm({
                         ...assetForm,
                         companyId: nextCo,
                         currency: nextCo === 'mygrade' ? 'INR' : assetForm.currency,
                       });
+                      setInitialAssignmentForm((prev) => ({
+                        ...prev,
+                        employeeId: nextFirstEmp?.id || '',
+                      }));
                     }}
                     className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 disabled:opacity-75 font-medium"
                   >
@@ -1248,7 +1729,7 @@ export function AssetsView() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium mb-1">Purchase Cost</label>
+                  <label className="block font-medium mb-1">Purchase Value</label>
                   <input
                     type="number"
                     min="0"
@@ -1286,7 +1767,13 @@ export function AssetsView() {
                   <label className="block font-medium mb-1">Condition *</label>
                   <select
                     value={assetForm.condition}
-                    onChange={(e) => setAssetForm({ ...assetForm, condition: e.target.value as AssetCondition })}
+                    onChange={(e) => {
+                      const nextCond = e.target.value as AssetCondition;
+                      setAssetForm({ ...assetForm, condition: nextCond });
+                      if (!editingAsset && registrationMode === 'assigned') {
+                        setInitialAssignmentForm((p) => ({ ...p, conditionOnAssign: nextCond }));
+                      }
+                    }}
                     className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
                   >
                     {ASSET_CONDITIONS.map((c) => (
@@ -1299,25 +1786,164 @@ export function AssetsView() {
                 <div>
                   <label className="block font-medium mb-1">Status *</label>
                   <select
-                    disabled={Boolean(editingAsset?.currentAssignmentId)}
-                    value={assetForm.status}
+                    disabled={Boolean(editingAsset?.currentAssignmentId) || (!editingAsset && registrationMode === 'assigned')}
+                    value={!editingAsset && registrationMode === 'assigned' ? 'Assigned' : assetForm.status}
                     onChange={(e) => setAssetForm({ ...assetForm, status: e.target.value as AssetStatus })}
                     className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 disabled:opacity-75"
                   >
-                    {(editingAsset?.currentAssignmentId
-                      ? ASSET_STATUSES
-                      : ASSET_STATUSES.filter((s) => s !== 'Assigned')
-                    ).map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
+                    {editingAsset?.currentAssignmentId || (!editingAsset && registrationMode === 'assigned') ? (
+                      ASSET_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))
+                    ) : (
+                      ASSET_STATUSES.filter((s) => s !== 'Assigned').map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))
+                    )}
                   </select>
                   {editingAsset?.currentAssignmentId && (
-                    <span className="text-[10px] text-zinc-500">Use the Return button to change an Assigned asset&apos;s status.</span>
+                    <span className="text-[10px] text-zinc-500">
+                      Use Transfer or Return to change an Assigned asset&apos;s custody/status.
+                    </span>
                   )}
                 </div>
               </div>
+
+              {/* Existing Asset Assignment Toggle (Create mode only) */}
+              {!editingAsset && (
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-zinc-950 dark:text-zinc-100">
+                        Initial Assignment
+                      </div>
+                      <div className="text-[11px] text-zinc-500">
+                        Register into stock or link directly to an employee who already holds this equipment
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setRegistrationMode('unassigned')}
+                      className={`min-h-[38px] px-3 rounded-lg border text-xs font-medium transition-colors ${
+                        registrationMode === 'unassigned'
+                          ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white'
+                          : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300'
+                      }`}
+                    >
+                      Available / Unassigned
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRegistrationMode('assigned');
+                        setInitialAssignmentForm((prev) => ({
+                          ...prev,
+                          employeeId: prev.employeeId || eligibleForInitialAssign[0]?.id || '',
+                          conditionOnAssign: assetForm.condition,
+                        }));
+                      }}
+                      className={`min-h-[38px] px-3 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
+                        registrationMode === 'assigned'
+                          ? 'bg-[#B5121B] text-white border-[#B5121B]'
+                          : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300'
+                      }`}
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      Already Assigned to Employee
+                    </button>
+                  </div>
+
+                  {registrationMode === 'assigned' && (
+                    <div className="space-y-3 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                      <div className="grid sm:grid-cols-3 gap-3">
+                        <div className="sm:col-span-2">
+                          <label className="block font-medium mb-1">
+                            Employee ({getCompanyShortName(assetForm.companyId)}) *
+                          </label>
+                          <select
+                            required
+                            value={initialAssignmentForm.employeeId}
+                            onChange={(e) =>
+                              setInitialAssignmentForm((p) => ({ ...p, employeeId: e.target.value }))
+                            }
+                            className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                          >
+                            <option value="">Select active employee...</option>
+                            {eligibleForInitialAssign.map((emp) => (
+                              <option key={emp.id} value={emp.id}>
+                                {emp.fullName} ({emp.employeeCode}) · {emp.department}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block font-medium mb-1">Employee ID</label>
+                          <input
+                            readOnly
+                            value={selectedInitialEmployee?.employeeCode || '—'}
+                            className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900/60 font-mono text-zinc-600 dark:text-zinc-300"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-medium mb-1">Assignment Date *</label>
+                          <input
+                            type="date"
+                            required
+                            value={initialAssignmentForm.assignedDate}
+                            onChange={(e) =>
+                              setInitialAssignmentForm((p) => ({ ...p, assignedDate: e.target.value }))
+                            }
+                            className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-medium mb-1">Condition at Assignment *</label>
+                          <select
+                            value={initialAssignmentForm.conditionOnAssign}
+                            onChange={(e) =>
+                              setInitialAssignmentForm((p) => ({
+                                ...p,
+                                conditionOnAssign: e.target.value as AssetCondition,
+                              }))
+                            }
+                            className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                          >
+                            {ASSET_CONDITIONS.map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block font-medium mb-1">Assignment Notes</label>
+                        <textarea
+                          rows={2}
+                          maxLength={500}
+                          value={initialAssignmentForm.assignRemarks}
+                          onChange={(e) =>
+                            setInitialAssignmentForm((p) => ({ ...p, assignRemarks: e.target.value }))
+                          }
+                          placeholder="Already issued during onboarding, includes charger/accessories..."
+                          className="w-full py-2 px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block font-medium mb-1">Notes</label>
@@ -1352,13 +1978,176 @@ export function AssetsView() {
               </button>
               <button
                 type="submit"
-                disabled={savingAsset}
+                disabled={
+                  savingAsset ||
+                  (!editingAsset && registrationMode === 'assigned' && !selectedInitialEmployee)
+                }
                 className="flex-1 min-h-[44px] rounded-xl bg-[#B5121B] hover:bg-[#960E16] text-white text-xs font-semibold disabled:opacity-50"
               >
-                {savingAsset ? 'Saving...' : editingAsset ? 'Save Asset' : 'Register Asset'}
+                {savingAsset
+                  ? 'Saving...'
+                  : editingAsset
+                  ? 'Save Asset'
+                  : registrationMode === 'assigned'
+                  ? 'Register & Assign Asset'
+                  : 'Register Asset'}
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Bulk Import CSV Modal */}
+      {importModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
+          <div className="w-full max-w-4xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col tg-modal-panel">
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold">Bulk Import Assets (CSV / Excel Export)</h3>
+                <p className="text-[11px] text-zinc-500 mt-0.5">
+                  Import unassigned stock or pre-assigned employee assets using Employee Code or Email.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                className="text-zinc-500 p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="min-h-[38px] px-4 py-2 rounded-xl bg-black dark:bg-white text-white dark:text-black font-semibold inline-flex items-center gap-2 cursor-pointer">
+                    <Upload className="w-4 h-4" />
+                    Choose CSV File
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleImportFileChange(f);
+                      }}
+                    />
+                  </label>
+                  {importFileName && (
+                    <span className="font-mono text-zinc-600 dark:text-zinc-300">{importFileName}</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={downloadTemplateCsv}
+                  className="min-h-[38px] px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 font-medium inline-flex items-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download Sample Template (.csv)
+                </button>
+              </div>
+
+              <div>
+                <label className="block font-medium mb-1">Or paste CSV rows directly</label>
+                <textarea
+                  rows={4}
+                  value={importCsvText}
+                  onChange={(e) => setImportCsvText(e.target.value)}
+                  placeholder="Asset Tag,Asset Name,Category,Brand,Model,Serial Number,Company,Purchase Date,Purchase Value,Currency,Warranty Expiry,Condition,Status,Notes,Assigned Employee Code,Assignment Date,Condition On Assign,Assignment Notes"
+                  className="w-full p-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono text-[11px]"
+                />
+              </div>
+
+              {parsedImportPreview.fatalError && (
+                <div className="p-3 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-[#B5121B] dark:text-red-300">
+                  {parsedImportPreview.fatalError}
+                </div>
+              )}
+
+              {parsedImportPreview.rows.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+                    <span>Parsed rows: {parsedImportPreview.rows.length}</span>
+                    <div className="flex items-center gap-3">
+                      <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                        Valid: {validImportCount}
+                      </span>
+                      {invalidImportCount > 0 && (
+                        <span className="text-[#B5121B] dark:text-red-400 font-semibold">
+                          Invalid: {invalidImportCount}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-x-auto max-h-64">
+                    <table className="w-full text-left border-collapse text-[11px]">
+                      <thead>
+                        <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-500">
+                          <th className="py-2 px-3">Row</th>
+                          <th className="py-2 px-3">Asset Tag · Name</th>
+                          <th className="py-2 px-3">Category · Brand</th>
+                          <th className="py-2 px-3">Company</th>
+                          <th className="py-2 px-3">Assignee</th>
+                          <th className="py-2 px-3">Validation</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                        {parsedImportPreview.rows.map((row) => (
+                          <tr key={row.rowNumber}>
+                            <td className="py-2 px-3 font-mono">{row.rowNumber}</td>
+                            <td className="py-2 px-3">
+                              <span className="font-mono font-bold">{row.assetTag || '—'}</span> ·{' '}
+                              {row.name || '—'}
+                            </td>
+                            <td className="py-2 px-3">
+                              {row.category}
+                              {row.brand ? ` · ${row.brand}` : ''}
+                            </td>
+                            <td className="py-2 px-3">{getCompanyShortName(row.companyId)}</td>
+                            <td className="py-2 px-3">
+                              {row.matchedEmployee
+                                ? `${row.matchedEmployee.fullName} (${row.matchedEmployee.employeeCode})`
+                                : 'Unassigned'}
+                            </td>
+                            <td className="py-2 px-3">
+                              {row.valid ? (
+                                <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                                  Ready
+                                </span>
+                              ) : (
+                                <span className="text-[#B5121B] dark:text-red-400">
+                                  {row.errors.join('; ')}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                className="flex-1 min-h-[42px] rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={importing || validImportCount === 0}
+                onClick={handleConfirmBulkImport}
+                className="flex-1 min-h-[42px] rounded-xl bg-[#B5121B] hover:bg-[#960E16] text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {importing ? 'Importing Assets...' : `Import ${validImportCount} Valid Asset(s)`}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1379,29 +2168,39 @@ export function AssetsView() {
               </button>
             </div>
             <div className="p-5 space-y-4 text-xs">
-              <div>
-                <label className="block font-medium mb-1">
-                  Assign to Employee ({getCompanyShortName(assignTarget.companyId)}) *
-                </label>
-                <select
-                  required
-                  value={assignForm.employeeId}
-                  onChange={(e) => setAssignForm({ ...assignForm, employeeId: e.target.value })}
-                  className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
-                >
-                  <option value="">Select active employee...</option>
-                  {employees
-                    .filter(
-                      (emp) =>
-                        emp.status === 'Active' &&
-                        normalizeCompanyId(emp.companyId) === assignTarget.companyId
-                    )
-                    .map((emp) => (
-                      <option key={emp.id} value={emp.id}>
-                        {emp.fullName} ({emp.employeeCode}) · {emp.department}
-                      </option>
-                    ))}
-                </select>
+              <div className="grid sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block font-medium mb-1">
+                    Assign to Employee ({getCompanyShortName(assignTarget.companyId)}) *
+                  </label>
+                  <select
+                    required
+                    value={assignForm.employeeId}
+                    onChange={(e) => setAssignForm({ ...assignForm, employeeId: e.target.value })}
+                    className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+                  >
+                    <option value="">Select active employee...</option>
+                    {employees
+                      .filter(
+                        (emp) =>
+                          emp.status === 'Active' &&
+                          normalizeCompanyId(emp.companyId) === assignTarget.companyId
+                      )
+                      .map((emp) => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.fullName} ({emp.employeeCode}) · {emp.department}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium mb-1">Employee ID</label>
+                  <input
+                    readOnly
+                    value={selectedAssignEmployee?.employeeCode || '—'}
+                    className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900/60 font-mono text-zinc-600 dark:text-zinc-300"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1459,6 +2258,212 @@ export function AssetsView() {
                 className="flex-1 min-h-[42px] rounded-xl bg-[#B5121B] hover:bg-[#960E16] text-white text-xs font-semibold disabled:opacity-50"
               >
                 {assigning ? 'Assigning...' : 'Confirm Assignment'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Transfer Asset Modal */}
+      {transferTarget && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
+          <form
+            onSubmit={handleTransferSubmit}
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl tg-modal-panel"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-semibold">Transfer Asset Custody · {transferTarget.assetTag}</h3>
+                <p className="text-[11px] text-zinc-500">
+                  Currently held by {transferTarget.assignedToEmployeeName || 'Current Employee'}
+                </p>
+              </div>
+              <button type="button" onClick={() => setTransferTarget(null)} className="text-zinc-500 p-1">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 text-xs">
+              <div className="grid sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block font-medium mb-1">
+                    Transfer to Employee ({getCompanyShortName(transferTarget.companyId)}) *
+                  </label>
+                  <select
+                    required
+                    value={transferForm.employeeId}
+                    onChange={(e) => setTransferForm({ ...transferForm, employeeId: e.target.value })}
+                    className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+                  >
+                    <option value="">Select receiving active employee...</option>
+                    {employees
+                      .filter(
+                        (emp) =>
+                          emp.status === 'Active' &&
+                          normalizeCompanyId(emp.companyId) === transferTarget.companyId &&
+                          emp.id !== transferTarget.assignedToEmployeeId
+                      )
+                      .map((emp) => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.fullName} ({emp.employeeCode}) · {emp.department}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium mb-1">Employee ID</label>
+                  <input
+                    readOnly
+                    value={selectedTransferEmployee?.employeeCode || '—'}
+                    className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900/60 font-mono text-zinc-600 dark:text-zinc-300"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium mb-1">Transfer Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={transferForm.transferDate}
+                    onChange={(e) => setTransferForm({ ...transferForm, transferDate: e.target.value })}
+                    className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium mb-1">Condition at Transfer *</label>
+                  <select
+                    value={transferForm.conditionOnTransfer}
+                    onChange={(e) =>
+                      setTransferForm({
+                        ...transferForm,
+                        conditionOnTransfer: e.target.value as AssetCondition,
+                      })
+                    }
+                    className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+                  >
+                    {ASSET_CONDITIONS.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-medium mb-1">Transfer Notes (Optional)</label>
+                <textarea
+                  rows={2}
+                  maxLength={400}
+                  value={transferForm.transferRemarks}
+                  onChange={(e) => setTransferForm({ ...transferForm, transferRemarks: e.target.value })}
+                  placeholder="Reason for custody transfer, accessories verified..."
+                  className="w-full py-2 px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+                />
+              </div>
+            </div>
+            <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setTransferTarget(null)}
+                className="flex-1 min-h-[42px] rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={transferring || !transferForm.employeeId}
+                className="flex-1 min-h-[42px] rounded-xl bg-[#B5121B] hover:bg-[#960E16] text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {transferring ? 'Transferring...' : 'Confirm Transfer'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Quick Update Status Modal */}
+      {statusTarget && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
+          <form
+            onSubmit={handleStatusSubmit}
+            className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl tg-modal-panel"
+          >
+            <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-semibold">Update Asset Status · {statusTarget.assetTag}</h3>
+                <p className="text-[11px] text-zinc-500">{statusTarget.name}</p>
+              </div>
+              <button type="button" onClick={() => setStatusTarget(null)} className="text-zinc-500 p-1">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium mb-1">Inventory Status *</label>
+                  <select
+                    value={statusForm.status}
+                    onChange={(e) =>
+                      setStatusForm({
+                        ...statusForm,
+                        status: e.target.value as Exclude<AssetStatus, 'Assigned'>,
+                      })
+                    }
+                    className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+                  >
+                    {ASSET_STATUSES.filter((s) => s !== 'Assigned').map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium mb-1">Condition *</label>
+                  <select
+                    value={statusForm.condition}
+                    onChange={(e) =>
+                      setStatusForm({ ...statusForm, condition: e.target.value as AssetCondition })
+                    }
+                    className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+                  >
+                    {ASSET_CONDITIONS.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-medium mb-1">Notes</label>
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={statusForm.notes}
+                  onChange={(e) => setStatusForm({ ...statusForm, notes: e.target.value })}
+                  placeholder="Repair ticket number, damage details, retirement reason..."
+                  className="w-full py-2 px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+                />
+              </div>
+            </div>
+            <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setStatusTarget(null)}
+                className="flex-1 min-h-[42px] rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={updatingStatus}
+                className="flex-1 min-h-[42px] rounded-xl bg-[#B5121B] hover:bg-[#960E16] text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {updatingStatus ? 'Updating...' : 'Save Status'}
               </button>
             </div>
           </form>
@@ -1527,6 +2532,7 @@ export function AssetsView() {
                 >
                   <option value="Available">Available (Ready for re-assignment)</option>
                   <option value="Under repair">Under repair</option>
+                  <option value="Damaged">Damaged</option>
                   <option value="Lost">Lost</option>
                   <option value="Retired">Retired</option>
                 </select>
@@ -1632,13 +2638,18 @@ export function AssetsView() {
       {/* Asset Assignment History Modal */}
       {historyAsset && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 tg-modal-backdrop">
-          <div className="w-full max-w-xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[85vh] flex flex-col tg-modal-panel">
+          <div className="w-full max-w-xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-2xl max-h-[85dvh] flex flex-col tg-modal-panel">
             <div className="px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-semibold">
                   Custody History · {historyAsset.assetTag}
                 </h3>
-                <p className="text-xs text-zinc-500">{historyAsset.name}</p>
+                <p className="text-xs text-zinc-500">
+                  {historyAsset.name}
+                  {historyAsset.brand || historyAsset.model
+                    ? ` · ${[historyAsset.brand, historyAsset.model].filter(Boolean).join(' ')}`
+                    : ''}
+                </p>
               </div>
               <button type="button" onClick={() => setHistoryAsset(null)} className="text-zinc-500 p-1">
                 <X className="w-5 h-5" />
@@ -1667,13 +2678,13 @@ export function AssetsView() {
                         Condition: {a.conditionOnAssign} · Assigned by {a.assignedByName}
                       </div>
                       <div className="text-[11px]">
-                        Custody Confirmation:{' '}
+                        Acknowledgement:{' '}
                         {a.acknowledged ? (
                           <span className="text-emerald-700 dark:text-emerald-400 font-medium">
-                            Confirmed {a.acknowledgedAtIso?.slice(0, 10)}
+                            Acknowledged {a.acknowledgedAtIso?.slice(0, 10)}
                           </span>
                         ) : (
-                          <span className="text-amber-600 dark:text-amber-400">Pending</span>
+                          <span className="text-amber-600 dark:text-amber-400">Pending Acknowledgement</span>
                         )}
                       </div>
                       <div className="text-[11px]">

@@ -162,7 +162,7 @@ export function EmployeesView() {
 
   // Profile Drawer / Modal
   const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null);
-  const [profileTab, setProfileTab] = useState<'profile' | 'attendance' | 'leave' | 'payroll' | 'salary_history'>('profile');
+  const [profileTab, setProfileTab] = useState<'profile' | 'assets' | 'attendance' | 'leave' | 'payroll' | 'salary_history'>('profile');
   const [empAttendance, setEmpAttendance] = useState<AttendanceRecord[]>([]);
   const [empApprovedCorrections, setEmpApprovedCorrections] = useState<AttendanceCorrection[]>([]);
   const [empAssetAssignments, setEmpAssetAssignments] = useState<AssetAssignment[]>([]);
@@ -1643,25 +1643,33 @@ export function EmployeesView() {
               {(
                 [
                   'profile',
+                  'assets',
                   'attendance',
                   'leave',
                   ...(canViewSalary ? ['payroll'] : []),
                   ...(canViewSalaryHistory ? ['salary_history'] : []),
                 ] as const
-              ).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setProfileTab(tab as typeof profileTab)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium capitalize whitespace-nowrap transition-colors ${
-                    profileTab === tab
-                      ? 'bg-black dark:bg-white text-white dark:text-black'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  {tab === 'salary_history' ? 'Salary History' : tab}
-                </button>
-              ))}
+              ).map((tab) => {
+                const activeAssetCount = empAssetAssignments.filter((a) => !a.returned).length;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setProfileTab(tab as typeof profileTab)}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-medium capitalize whitespace-nowrap transition-colors ${
+                      profileTab === tab
+                        ? 'bg-black dark:bg-white text-white dark:text-black'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    {tab === 'salary_history'
+                      ? 'Salary History'
+                      : tab === 'assets'
+                      ? `Assets (${activeAssetCount})`
+                      : tab}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
@@ -2247,6 +2255,191 @@ export function EmployeesView() {
                   )}
                 </form>
               )}
+
+              {profileTab === 'assets' && (() => {
+                const clearance = computeEmployeeAssetClearance(
+                  selectedEmp.id,
+                  empAssetAssignments,
+                  empAssets
+                );
+                const assetLookup = new Map(empAssets.map((a) => [a.id, a]));
+                return (
+                  <div className="space-y-5">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
+                        <div className="text-[11px] text-zinc-500">Active Assets</div>
+                        <div className="text-lg font-bold font-mono tabular-nums mt-0.5">
+                          {clearance.currentlyAssigned.length}
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
+                        <div className="text-[11px] text-zinc-500">Pending Receipt</div>
+                        <div className="text-lg font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-0.5">
+                          {clearance.unacknowledged.length}
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
+                        <div className="text-[11px] text-zinc-500">Returned</div>
+                        <div className="text-lg font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5">
+                          {clearance.returned.length}
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
+                        <div className="text-[11px] text-zinc-500">Missing (Lost)</div>
+                        <div className="text-lg font-bold font-mono tabular-nums text-[#B5121B] dark:text-red-400 mt-0.5">
+                          {clearance.lostAssets.length}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-semibold text-zinc-950 dark:text-zinc-100">
+                          Currently Assigned Assets ({clearance.currentlyAssigned.length})
+                        </h4>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${
+                            clearance.clearanceStatus === 'Pending Return'
+                              ? 'bg-red-50 text-[#B5121B] border border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900'
+                              : clearance.clearanceStatus === 'Cleared'
+                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900'
+                              : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
+                          }`}
+                        >
+                          {clearance.clearanceStatus}
+                        </span>
+                      </div>
+
+                      {clearance.currentlyAssigned.length === 0 ? (
+                        <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 text-zinc-500">
+                          No active company assets assigned to {selectedEmp.fullName}.
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          {clearance.currentlyAssigned.map((asg) => {
+                            const linked = assetLookup.get(asg.assetId);
+                            const brandModel = [
+                              linked?.brand || asg.assetBrand,
+                              linked?.model || asg.assetModel,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ');
+                            return (
+                              <div
+                                key={asg.id}
+                                className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60 space-y-1.5"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div>
+                                    <span className="font-mono font-bold text-[#B5121B] dark:text-red-400">
+                                      {asg.assetTag}
+                                    </span>{' '}
+                                    · <span className="font-semibold">{asg.assetName}</span>{' '}
+                                    <span className="text-zinc-500">({asg.assetCategory})</span>
+                                  </div>
+                                  <span
+                                    className={`text-[11px] font-semibold ${
+                                      asg.acknowledged
+                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                        : 'text-amber-600 dark:text-amber-400'
+                                    }`}
+                                  >
+                                    {asg.acknowledged
+                                      ? `Acknowledged (${asg.acknowledgedAtIso?.slice(0, 10) || asg.assignedDate})`
+                                      : 'Pending Acknowledgement'}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-zinc-500 flex flex-wrap gap-x-3 gap-y-0.5">
+                                  {brandModel && <span>Model: {brandModel}</span>}
+                                  <span className="font-mono">
+                                    S/N: {linked?.serialNumber || asg.serialNumber || '—'}
+                                  </span>
+                                  <span className="font-mono">Assigned: {asg.assignedDate}</span>
+                                  <span>Condition: {linked?.condition || asg.conditionOnAssign}</span>
+                                  <span>Status: {linked?.status || 'Assigned'}</span>
+                                </div>
+                                {(asg.assignRemarks || linked?.notes) && (
+                                  <div className="text-[11px] text-zinc-600 dark:text-zinc-300">
+                                    Notes: {asg.assignRemarks || linked?.notes}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {clearance.lostAssets.length > 0 && (
+                      <div className="space-y-2">
+                        <h4 className="font-semibold text-[#B5121B] dark:text-red-400">
+                          Missing / Lost Assets ({clearance.lostAssets.length})
+                        </h4>
+                        {clearance.lostAssets.map((lost) => (
+                          <div
+                            key={lost.id}
+                            className="p-3 rounded-xl border border-red-200 dark:border-red-900/70 bg-red-50/70 dark:bg-red-950/30 flex items-center justify-between gap-2 text-[11px] text-[#B5121B] dark:text-red-300"
+                          >
+                            <span>
+                              <span className="font-mono font-bold">{lost.assetTag}</span> · {lost.name} ({lost.category})
+                            </span>
+                            <span className="font-mono font-semibold">Lost</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <h4 className="font-semibold text-zinc-950 dark:text-zinc-100">
+                        Assignment &amp; Return History ({empAssetAssignments.length})
+                      </h4>
+                      {empAssetAssignments.length === 0 ? (
+                        <p className="text-zinc-500">No asset assignment history recorded for this employee.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {empAssetAssignments.map((asg) => {
+                            const linked = assetLookup.get(asg.assetId);
+                            return (
+                              <div
+                                key={asg.id}
+                                className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-1 text-[11px]"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-semibold">
+                                    <span className="font-mono">{asg.assetTag}</span> · {asg.assetName}
+                                  </span>
+                                  {asg.returned ? (
+                                    <span className="font-mono text-emerald-700 dark:text-emerald-400 font-medium">
+                                      Returned {asg.returnDate} ({asg.returnCondition})
+                                    </span>
+                                  ) : (
+                                    <span className="text-sky-700 dark:text-sky-400 font-medium">
+                                      {linked?.status || 'In Custody'}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-zinc-500">
+                                  Assigned {asg.assignedDate} ({asg.conditionOnAssign}) by {asg.assignedByName} ·{' '}
+                                  {asg.acknowledged
+                                    ? `Acknowledged ${asg.acknowledgedAtIso?.slice(0, 10) || ''}`
+                                    : 'Pending Acknowledgement'}
+                                </div>
+                                {(asg.assignRemarks || asg.returnRemarks) && (
+                                  <div className="text-zinc-600 dark:text-zinc-400">
+                                    {asg.assignRemarks && <span>Assign: {asg.assignRemarks}</span>}
+                                    {asg.assignRemarks && asg.returnRemarks && ' · '}
+                                    {asg.returnRemarks && <span>Return: {asg.returnRemarks}</span>}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {profileTab === 'attendance' && (
                 <div className="space-y-5">

@@ -824,7 +824,7 @@
         "name": { "type": "string", "minLength": 1, "maxLength": 120 },
         "category": {
           "type": "string",
-          "enum": ["Laptop", "Desktop", "Mobile phone", "SIM card", "Headset", "Monitor", "Keyboard", "Mouse", "ID card", "Access card", "Office equipment", "Other"]
+          "enum": ["Laptop", "Desktop", "Mobile phone", "SIM card", "Monitor", "Keyboard", "Mouse", "Headset", "ID card", "Access card", "Furniture", "Office equipment", "Other"]
         },
         "brand": { "type": "string", "maxLength": 80 },
         "model": { "type": "string", "maxLength": 80 },
@@ -834,7 +834,7 @@
         "currency": { "type": "string", "enum": ["INR", "AED"] },
         "warrantyExpiry": { "type": "string", "maxLength": 10 },
         "condition": { "type": "string", "enum": ["New", "Good", "Fair", "Damaged", "Needs Repair"] },
-        "status": { "type": "string", "enum": ["Available", "Assigned", "Under repair", "Lost", "Retired"] },
+        "status": { "type": "string", "enum": ["Available", "Assigned", "Under repair", "Damaged", "Lost", "Retired"] },
         "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },
         "notes": { "type": "string", "maxLength": 500 },
         "photoAssetId": { "type": "string", "maxLength": 128 },
@@ -871,8 +871,10 @@
         "assetName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "assetCategory": {
           "type": "string",
-          "enum": ["Laptop", "Desktop", "Mobile phone", "SIM card", "Headset", "Monitor", "Keyboard", "Mouse", "ID card", "Access card", "Office equipment", "Other"]
+          "enum": ["Laptop", "Desktop", "Mobile phone", "SIM card", "Monitor", "Keyboard", "Mouse", "Headset", "ID card", "Access card", "Furniture", "Office equipment", "Other"]
         },
+        "assetBrand": { "type": "string", "maxLength": 80 },
+        "assetModel": { "type": "string", "maxLength": 80 },
         "serialNumber": { "type": "string", "maxLength": 100 },
         "photoAssetId": { "type": "string", "maxLength": 128 },
         "companyId": { "type": "string", "enum": ["talentgrade", "mygrade"] },

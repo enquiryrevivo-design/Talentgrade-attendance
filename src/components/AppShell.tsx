@@ -20,6 +20,7 @@ import {
   Award,
   Megaphone,
   Activity,
+  StickyNote,
 } from 'lucide-react';
 import { AppPage, normalizeCompanyId, resolveCompanyProfile, UserRole } from '../types/hr';
 import { useAuth } from '../context/AuthContext';
@@ -54,6 +55,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'payroll', label: 'Payroll', icon: Receipt, roles: ['super_admin', 'employee', 'team_leader'] },
   { id: 'announcements', label: 'Announcements', icon: Megaphone, roles: ['super_admin', 'team_leader', 'employee'] },
   { id: 'celebrations', label: 'Celebrations', icon: Cake, roles: ['super_admin', 'team_leader', 'employee'] },
+  { id: 'notes', label: 'My Notes', icon: StickyNote, roles: ['super_admin', 'team_leader', 'employee'] },
   { id: 'reports', label: 'Reports', icon: BarChart3, roles: ['super_admin', 'team_leader'] },
   { id: 'settings', label: 'Settings', icon: Settings, roles: ['super_admin', 'team_leader', 'employee'] },
 ];
@@ -73,12 +75,19 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
 
   if (!employee) return null;
 
+  const canManageAssets =
+    employee.role === 'super_admin' ||
+    (employee.role === 'team_leader' && Boolean(settings?.teamLeaderPermissions?.canManageAssets));
+
   const allowedNav = NAV_ITEMS.filter((item) => {
     if (item.id === 'payroll' && employee.role === 'team_leader' && !settings?.teamLeaderPermissions?.canViewSalary) {
       return true;
     }
     return item.roles.includes(employee.role);
   }).map((item) => {
+    if (item.id === 'assets' && !canManageAssets) {
+      return { ...item, label: 'My Assets' };
+    }
     if (item.id === 'payroll' && employee.role !== 'super_admin') {
       return { ...item, label: 'Payslips' };
     }
