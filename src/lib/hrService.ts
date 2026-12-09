@@ -2171,7 +2171,6 @@ export async function punchOut(params: {
   employee: Employee;
   settings: CompanySettings;
   recordId: string;
-  photoDataUrl: string;
   lat: number;
   lng: number;
   accuracy: number;
@@ -2179,16 +2178,14 @@ export async function punchOut(params: {
   const correlationId = createAttendanceCorrelationId('att_out');
   const stages: string[] = [];
 
-  const captureCheck = validateAttendanceCaptureInputs({
-    lat: params.lat,
-    lng: params.lng,
-    accuracy: params.accuracy,
-    photoDataUrl: params.photoDataUrl,
-  });
-  if (!captureCheck.valid) {
-    throw new Error(captureCheck.reason || 'Invalid selfie or GPS input.');
+  if (
+    !Number.isFinite(params.lat) || params.lat < -90 || params.lat > 90 ||
+    !Number.isFinite(params.lng) || params.lng < -180 || params.lng > 180 ||
+    !Number.isFinite(params.accuracy) || params.accuracy < 0 || params.accuracy > 5000000
+  ) {
+    throw new Error('Invalid GPS coordinates. Please refresh GPS and try again.');
   }
-  stages.push('capture_validated');
+  stages.push('gps_validated');
 
   const authSession = await ensureFreshAttendanceAuthUid(params.employee.uid || undefined);
   const actorUid = authSession.uid;
@@ -2221,17 +2218,12 @@ export async function punchOut(params: {
     });
   }
 
-  const photoId = makeSafeId('photo_out');
-  const safeManagerUid =
-    typeof params.employee.managerUid === 'string' && params.employee.managerUid.trim()
-      ? params.employee.managerUid.trim().slice(0, 128)
-      : undefined;
   const safeEmployeeName = (params.employee.fullName || 'Employee').trim().slice(0, 120) || 'Employee';
   const safeDepartment = (params.employee.department || 'Operations').trim().slice(0, 80) || 'Operations';
 
   let failedOperation = OperationType.GET;
   let failedPath = `attendanceRecords/${params.recordId}`;
-  const diagnostics: Record<string, unknown> = { step: 'preflight_record_lookup' };
+  const diagnostics: Record<string, unknown> = { step: 'preflight_record_lookup', punchOutPhotoDisabled: true };
 
   const runWithTokenRetry = async <T>(op: () => Promise<T>): Promise<T> => {
     try {
@@ -2258,28 +2250,6 @@ export async function punchOut(params: {
     if (preflightSnap.data().punchOutTime) {
       throw new Error('You have already punched out for this shift.');
     }
-
-    failedOperation = OperationType.CREATE;
-    failedPath = `attendancePhotos/${photoId}`;
-    diagnostics.step = 'photo_create';
-
-    await runWithTokenRetry(() =>
-      setDoc(
-        doc(db, 'attendancePhotos', photoId),
-        cleanObject({
-          employeeId: params.employee.id,
-          employeeUid: actorUid,
-          managerUid: safeManagerUid,
-          attendanceRecordId: params.recordId,
-          punchType: 'out',
-          date: serverClock.localDate,
-          capturedAt: serverTimestamp(),
-          mimeType: 'image/jpeg',
-          dataUrl: params.photoDataUrl,
-        })
-      )
-    );
-    stages.push('selfie_uploaded');
 
     failedOperation = OperationType.UPDATE;
     failedPath = `attendanceRecords/${params.recordId}`;
@@ -2368,7 +2338,6 @@ export async function punchOut(params: {
           punchOutLat: safeLat,
           punchOutLng: safeLng,
           punchOutAccuracy: safeAcc,
-          punchOutPhotoId: photoId,
           workingMinutes,
           scheduledEndTime: safeScheduledEndTime,
           expectedMinutes: safeExpectedMinutes,
@@ -2404,7 +2373,6 @@ export async function punchOut(params: {
           punchOutLat: safeLat,
           punchOutLng: safeLng,
           punchOutAccuracy: safeAcc,
-          punchOutPhotoId: photoId,
           workingMinutes,
           scheduledEndTime: safeScheduledEndTime,
           expectedMinutes: safeExpectedMinutes,
