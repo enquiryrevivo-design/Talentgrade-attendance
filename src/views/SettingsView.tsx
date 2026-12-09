@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { auth } from '../lib/firebase';
 import { Plus, Trash2, Upload, Shield, Sparkles, RefreshCw, ArrowUp, ArrowDown, Award } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCelebrations } from '../context/CelebrationContext';
@@ -88,6 +89,10 @@ export function SettingsView() {
   const [form, setForm] = useState<Omit<CompanySettings, 'updatedAt' | 'updatedBy'> | null>(null);
   const [saving, setSaving] = useState(false);
   const [checkingCelebrations, setCheckingCelebrations] = useState(false);
+  const [diagnosticRef, setDiagnosticRef] = useState('att_err_mxg4qamc_eg2k');
+  const [diagnosticResult, setDiagnosticResult] = useState<Record<string, unknown> | null>(null);
+  const [diagnosticLoading, setDiagnosticLoading] = useState(false);
+  const [diagnosticError, setDiagnosticError] = useState('');
 
   const [departments, setDepartments] = useState<Department[]>([]);
   const [newDeptName, setNewDeptName] = useState('');
@@ -437,6 +442,7 @@ export function SettingsView() {
             { id: 'permissions', label: 'Role Permissions' },
             { id: 'departments', label: 'Departments' },
             { id: 'audit', label: `Audit Logs (${auditLogs.length})` },
+            { id: 'diagnostics', label: 'Punch Diagnostics' },
           ] as const
         ).map((t) => (
           <button
@@ -453,6 +459,36 @@ export function SettingsView() {
           </button>
         ))}
       </div>
+
+      {tab === 'diagnostics' && isSuperAdmin && (
+        <section className="max-w-4xl rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-4">
+          <div>
+            <h2 className="font-semibold text-base">Punch-Out Diagnostic Lookup</h2>
+            <p className="text-xs text-zinc-500 mt-1">Super Admin only. Retrieves the stored diagnostic for a failed attendance action. It does not modify attendance records.</p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input value={diagnosticRef} onChange={(e) => setDiagnosticRef(e.target.value)} className="flex-1 min-w-0 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-sm font-mono" placeholder="att_err_..." />
+            <button type="button" disabled={diagnosticLoading || !diagnosticRef.trim()} onClick={async () => {
+              setDiagnosticLoading(true); setDiagnosticError(''); setDiagnosticResult(null);
+              try {
+                const user = auth.currentUser;
+                if (!user) throw new Error('Super Admin session not found. Please sign in again.');
+                const token = await user.getIdToken(true);
+                const response = await fetch('/api/attendance/client-errors?referenceId=' + encodeURIComponent(diagnosticRef.trim()), { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(payload.error || 'Diagnostic lookup failed (' + response.status + ').');
+                const items = Array.isArray(payload.items) ? payload.items : Array.isArray(payload.results) ? payload.results : [];
+                const found = items[0] || payload.item || payload.diagnostic || payload;
+                if (!found || (typeof found === 'object' && Object.keys(found).length === 0)) throw new Error('No diagnostic found for this reference.');
+                setDiagnosticResult(found as Record<string, unknown>);
+              } catch (error) { setDiagnosticError(error instanceof Error ? error.message : String(error)); }
+              finally { setDiagnosticLoading(false); }
+            }} className="rounded-lg bg-[#B5121B] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{diagnosticLoading ? 'Looking up...' : 'Retrieve diagnostic'}</button>
+          </div>
+          {diagnosticError && <div className="rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 p-3 text-sm text-red-700 dark:text-red-300">{diagnosticError}</div>}
+          {diagnosticResult && <pre className="max-h-[520px] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-zinc-950 text-emerald-300 p-4 text-xs">{JSON.stringify(diagnosticResult, null, 2)}</pre>}
+        </section>
+      )}
 
       {/* TAB 1: DUAL-COMPANY PROFILES (TALENTGRADE & MYGRADE) */}
       {tab === 'company' && (
