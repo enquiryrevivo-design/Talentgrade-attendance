@@ -363,9 +363,6 @@ export function validateAttendanceUpdatePrecheck(params: {
     if (!isStringSize(incoming.punchOutTime, 10, 40)) {
       failures.push('punchOutTime_required_10_40');
     }
-    if (!isStringSize(incoming.punchOutPhotoId, 1, 128)) {
-      failures.push('punchOutPhotoId_required_1_128');
-    }
     if (
       typeof incoming.punchOutLat !== 'number' ||
       !Number.isFinite(incoming.punchOutLat) ||
