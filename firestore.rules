@@ -306,7 +306,6 @@ service cloud.firestore {
 
     function isValidEmployeePunchOut(data) {
       return isStringSize(data.punchOutTime, 10, 40) &&
-        isStringSize(data.punchOutPhotoId, 1, 128) &&
         'punchOutLat' in data && data.punchOutLat is number && data.punchOutLat >= -90 && data.punchOutLat <= 90 &&
         'punchOutLng' in data && data.punchOutLng is number && data.punchOutLng >= -180 && data.punchOutLng <= 180 &&
         'punchOutAccuracy' in data && data.punchOutAccuracy is number && data.punchOutAccuracy >= 0 && data.punchOutAccuracy <= 5000000 &&
