@@ -307,6 +307,29 @@ service cloud.firestore {
         isNullableStringSize(data, 'scheduledEndTime', 5);
     }
 
+    // Punch-Out updates must tolerate legacy attendance documents that contain
+    // older/missing optional profile fields or additional untouched fields.
+    // The update rule separately restricts every changed key to the Punch-Out allowlist.
+    function isValidEmployeePunchOutRecord(data) {
+      return data.keys().hasAll([
+          'employeeId', 'employeeUid', 'date', 'punchInTime',
+          'workingMinutes', 'status', 'isLate', 'updatedAt'
+        ]) &&
+        isStringSize(data.employeeId, 1, 128) &&
+        isStringSize(data.employeeUid, 1, 128) &&
+        isStringSize(data.date, 10, 10) &&
+        isStringSize(data.punchInTime, 1, 64) &&
+        data.workingMinutes is number && data.workingMinutes >= 0 && data.workingMinutes <= 1440 &&
+        data.status in ['Present', 'Late', 'Half Day'] &&
+        data.isLate is bool &&
+        (!( 'employeeName' in data ) || (data.employeeName is string && data.employeeName.size() <= 120)) &&
+        (!( 'department' in data ) || (data.department is string && data.department.size() <= 80)) &&
+        (!( 'lateByMinutes' in data ) || (data.lateByMinutes is number && data.lateByMinutes >= 0 && data.lateByMinutes <= 1440)) &&
+        (!( 'createdAt' in data ) || data.createdAt is timestamp) &&
+        data.updatedAt == request.time &&
+        isValidEmployeePunchOut(data);
+    }
+
     function isValidAttendancePhoto(data) {
       return data.keys().hasAll([
           'employeeId', 'employeeUid', 'attendanceRecordId', 'punchType',
@@ -1636,7 +1659,7 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/employees/$(incoming().employeeId)) &&
           get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId())
       );
-      allow update: if isValidId(recordId) && isValidAttendanceRecord(incoming()) && (
+      allow update: if isValidId(recordId) && (isValidAttendanceRecord(incoming()) || isValidEmployeePunchOutRecord(incoming())) && (
         ((!('createdAt' in existing()) || !(existing().createdAt is timestamp)) && incoming().createdAt == request.time) ||
         ('createdAt' in existing() && existing().createdAt is timestamp && incoming().createdAt == existing().createdAt)
       ) && (
