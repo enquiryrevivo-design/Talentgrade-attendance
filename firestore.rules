@@ -1692,7 +1692,8 @@ service cloud.firestore {
         ('createdAt' in existing() && existing().createdAt is timestamp && incoming().createdAt == existing().createdAt)
       ) && (
         isSuperAdmin() ||
-        (isOwningActiveEmployee(existing().get('employeeId', '')) &&
+        ((isOwningActiveEmployee(existing().get('employeeId', '')) ||
+          isActiveAttendanceRecordOwner(existing().get('employeeId', ''), existing().get('employeeUid', ''))) &&
           (
             incoming().employeeUid == request.auth.uid ||
             (
