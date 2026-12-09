@@ -1770,12 +1770,14 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
         get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('status', '') == 'Active' &&
         roleDocNotInactive(request.auth.uid) &&
-        isValidEmployeePunchOutRecord(incoming()) &&
+        // Validate only the fields used by the GPS-only Punch-Out flow.
+        // The changed-key allowlist below keeps identity, Punch-In, createdAt,
+        // isLate, lateByMinutes, notes and all other existing fields immutable.
         isValidEmployeePunchOut(incoming()) &&
-        ((!('createdAt' in existing()) && !('createdAt' in incoming())) ||
-          ('createdAt' in existing() && incoming().get('createdAt', null) == existing().createdAt)) &&
-        (!('isLate' in existing()) || incoming().get('isLate', null) == existing().isLate) &&
-        (!('lateByMinutes' in existing()) || incoming().get('lateByMinutes', null) == existing().lateByMinutes) &&
+        incoming().workingMinutes is number &&
+        incoming().workingMinutes >= 0 &&
+        incoming().workingMinutes <= 1440 &&
+        incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
           'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
