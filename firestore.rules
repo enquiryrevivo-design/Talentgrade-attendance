@@ -1681,7 +1681,13 @@ service cloud.firestore {
       ) && (
         isSuperAdmin() ||
         (isOwningActiveEmployee(existing().get('employeeId', '')) &&
-          incoming().employeeUid == request.auth.uid &&
+          (
+            incoming().employeeUid == request.auth.uid ||
+            (
+              incoming().employeeUid == existing().get('employeeUid', '') &&
+              roleDocMatchesEmployee(request.auth.uid, existing().get('employeeId', ''))
+            )
+          ) &&
           incoming().employeeId == existing().get('employeeId', '') &&
           incoming().date == existing().get('date', '') &&
           recordId == (existing().get('employeeId', '') + '_' + existing().get('date', '')) &&
