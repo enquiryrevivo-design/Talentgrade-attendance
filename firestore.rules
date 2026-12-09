@@ -51,6 +51,16 @@ service cloud.firestore {
         get(/databases/$(database)/documents/roles/$(uid)).data.get('status', '') == 'Active';
     }
 
+    // Some legacy employee profiles have no UID (or a stale UID), while the
+    // active roles document remains correctly linked to the employee record.
+    // Treat that explicit, active role-to-employee link as an alternative
+    // ownership proof, but never accept an inactive role.
+    function roleDocMatchesEmployee(uid, employeeId) {
+      return exists(/databases/$(database)/documents/roles/$(uid)) &&
+        get(/databases/$(database)/documents/roles/$(uid)).data.get('status', '') == 'Active' &&
+        get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', '') == employeeId;
+    }
+
     function isSuperAdmin() {
       return isBootstrappedAdmin() || (
         hasAuth() &&
@@ -830,9 +840,13 @@ service cloud.firestore {
       return hasAuth() &&
         isValidId(employeeId) &&
         exists(/databases/$(database)/documents/employees/$(employeeId)) &&
-        empDocMatchesActiveUid(
-          get(/databases/$(database)/documents/employees/$(employeeId)),
-          request.auth.uid
+        get(/databases/$(database)/documents/employees/$(employeeId)).data.get('status', '') == 'Active' &&
+        (
+          empDocMatchesActiveUid(
+            get(/databases/$(database)/documents/employees/$(employeeId)),
+            request.auth.uid
+          ) ||
+          roleDocMatchesEmployee(request.auth.uid, employeeId)
         ) &&
         roleDocNotInactive(request.auth.uid);
     }
