@@ -345,11 +345,11 @@ export function createApiApp() {
     if (!req.bearerToken) {
       return res.status(401).json({ error: 'Unauthorized: Missing bearer token.' });
     }
-    const adminCheck = await verifyAndSyncFirestoreSuperAdmin(req.authUser, req.bearerToken);
-    if (!adminCheck.authorized) {
-      return res.status(403).json({ error: 'Forbidden: Super Admin access required.' });
-    }
     try {
+      const adminCheck = await verifyAndSyncFirestoreSuperAdmin(req.authUser, req.bearerToken);
+      if (!adminCheck.authorized) {
+        return res.status(403).json({ error: 'Forbidden: Super Admin access required.' });
+      }
       const refFilter = typeof req.query.referenceId === 'string' ? req.query.referenceId.trim() : '';
       const corrFilter = typeof req.query.correlationId === 'string' ? req.query.correlationId.trim() : '';
       const rawLimit = Number(req.query.limit || 25);
@@ -452,8 +452,12 @@ export function createApiApp() {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       return res.json({ ok: true, entries: sorted });
     } catch (err) {
-      console.error('Failed to read attendance diagnostic errors:', err);
-      return res.status(500).json({ error: 'Failed to retrieve attendance diagnostic errors.' });
+      const message = err instanceof Error ? err.message : String(err);
+      console.error('Failed to read attendance diagnostic errors:', message);
+      return res.status(500).json({
+        error: 'Failed to retrieve attendance diagnostic errors.',
+        diagnostic: process.env.NODE_ENV === 'production' ? undefined : message,
+      });
     }
   });
 
