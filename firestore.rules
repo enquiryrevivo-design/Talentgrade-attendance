@@ -1769,7 +1769,10 @@ service cloud.firestore {
         (!('punchOutTime' in existing()) || existing().punchOutTime == '' || existing().punchOutTime == null) &&
         exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
         get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('status', '') == 'Active' &&
-        roleDocNotInactive(request.auth.uid) &&
+        // Ownership is established by the immutable attendance employeeUid matching
+        // the authenticated UID and the linked employee profile being Active.
+        // Do not make Punch-Out depend on a separate roles/{uid} mirror document:
+        // legacy role records may be absent or stale even when the employee is active.
         // Validate only the fields used by the GPS-only Punch-Out flow.
         // The changed-key allowlist below keeps identity, Punch-In, createdAt,
         // isLate, lateByMinutes, notes and all other existing fields immutable.
