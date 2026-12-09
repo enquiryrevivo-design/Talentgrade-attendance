@@ -303,16 +303,24 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
   });
 
   const handlePunchConfirm = async (payload: {
-    photoDataUrl: string;
+    photoDataUrl?: string;
     lat: number;
     lng: number;
     accuracy: number;
   }) => {
     if (punchModal === 'in') {
-      await punchIn({ employee, settings, ...payload });
+      if (!payload.photoDataUrl) throw new Error('Please capture a live selfie for Punch-In.');
+      await punchIn({ employee, settings, ...payload, photoDataUrl: payload.photoDataUrl });
       showToast('Punch-in recorded successfully.', 'success');
     } else if (punchModal === 'out' && myTodayRecord) {
-      await punchOut({ employee, settings, recordId: myTodayRecord.id, ...payload });
+      await punchOut({
+        employee,
+        settings,
+        recordId: myTodayRecord.id,
+        lat: payload.lat,
+        lng: payload.lng,
+        accuracy: payload.accuracy,
+      });
       showToast('Punch-out recorded successfully.', 'success');
     }
     await Promise.all([loadAll(), refreshAttendanceOverlay()]);
@@ -544,7 +552,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
             Attendance &amp; Time Logs
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Live selfie &amp; GPS required · {mySchedule.companyShortName} ({mySchedule.location}) ·{' '}
+            Punch-In: selfie &amp; GPS · Punch-Out: GPS only · {mySchedule.companyShortName} ({mySchedule.location}) ·{' '}
             {mySchedule.dayShortName}:{' '}
             {mySchedule.isWeeklyOff
               ? 'Weekly Off'
