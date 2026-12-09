@@ -477,7 +477,7 @@ export function SettingsView() {
                 const response = await fetch('/api/attendance/client-errors?referenceId=' + encodeURIComponent(diagnosticRef.trim()), { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
                 const payload = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(payload.error || 'Diagnostic lookup failed (' + response.status + ').');
-                const items = Array.isArray(payload.items) ? payload.items : Array.isArray(payload.results) ? payload.results : [];
+                const items = Array.isArray(payload.entries) ? payload.entries : Array.isArray(payload.items) ? payload.items : Array.isArray(payload.results) ? payload.results : [];
                 const found = items[0] || payload.item || payload.diagnostic || payload;
                 if (!found || (typeof found === 'object' && Object.keys(found).length === 0)) throw new Error('No diagnostic found for this reference.');
                 setDiagnosticResult(found as Record<string, unknown>);
