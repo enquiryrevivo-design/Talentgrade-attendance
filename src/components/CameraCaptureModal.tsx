@@ -6,7 +6,7 @@ interface CameraCaptureModalProps {
   mode: 'in' | 'out';
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (payload: { photoDataUrl: string; lat: number; lng: number; accuracy: number }) => Promise<void>;
+  onConfirm: (payload: { photoDataUrl?: string; lat: number; lng: number; accuracy: number }) => Promise<void>;
 }
 
 export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraCaptureModalProps) {
@@ -109,7 +109,12 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
       setSubmitting(false);
       setCapturedPhoto(null);
       setSubmitError(null);
-      startCamera();
+      if (mode === 'in') startCamera();
+      else {
+        stopCamera();
+        setCameraStatus('idle');
+        setCameraError('');
+      }
       fetchGps();
     } else {
       submittingRef.current = false;
@@ -216,13 +221,13 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
   };
 
   const handleSubmit = async () => {
-    if (submittingRef.current || !capturedPhoto || !coords) return;
+    if (submittingRef.current || !coords || (mode === 'in' && !capturedPhoto)) return;
     submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
     try {
       await onConfirm({
-        photoDataUrl: capturedPhoto,
+        ...(mode === 'in' && capturedPhoto ? { photoDataUrl: capturedPhoto } : {}),
         lat: coords.lat,
         lng: coords.lng,
         accuracy: coords.accuracy,
@@ -249,7 +254,7 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
               {mode === 'in' ? 'Live Punch-In Verification' : 'Live Punch-Out Verification'}
             </h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Live selfie and GPS required · Punch allowed from any location
+              {mode === 'in' ? 'Live selfie and GPS required' : 'GPS location required · No selfie is captured or stored'} · Punch allowed from any location
             </p>
           </div>
           <button
@@ -262,6 +267,8 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
         </div>
 
         <div className="p-4 sm:p-5 space-y-3.5 sm:space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain">
+          {mode === 'in' && (
+          <>
           {/* Camera viewport */}
           <div className="relative rounded-xl overflow-hidden bg-black aspect-[4/3] w-full flex items-center justify-center border border-zinc-200 dark:border-zinc-800">
             {!capturedPhoto ? (
@@ -328,6 +335,9 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
             )}
           </div>
 
+          </>
+          )}
+
           {/* GPS Status Card */}
           <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3.5 bg-zinc-50 dark:bg-zinc-950/60 flex items-center justify-between gap-3">
             <div className="flex items-start gap-2.5 min-w-0">
@@ -382,7 +392,7 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
           </button>
           <button
             type="button"
-            disabled={!capturedPhoto || !coords || submitting}
+            disabled={(mode === 'in' && !capturedPhoto) || !coords || submitting}
             onClick={handleSubmit}
             className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#B5121B] hover:bg-[#960E16] text-white text-sm font-medium disabled:opacity-40 transition-colors"
           >
