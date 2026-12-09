@@ -454,9 +454,13 @@ export function createApiApp() {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error('Failed to read attendance diagnostic errors:', message);
+      const safeDiagnostic = message
+        .replace(/Bearer\\s+[A-Za-z0-9._~-]+/gi, 'Bearer [redacted]')
+        .replace(/-----BEGIN PRIVATE KEY-----[\\s\\S]*?-----END PRIVATE KEY-----/g, '[private key redacted]')
+        .slice(0, 700);
       return res.status(500).json({
         error: 'Failed to retrieve attendance diagnostic errors.',
-        diagnostic: process.env.NODE_ENV === 'production' ? undefined : message,
+        diagnostic: safeDiagnostic || 'Unknown server error',
       });
     }
   });
