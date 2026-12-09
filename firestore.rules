@@ -1753,6 +1753,35 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
           get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('companyId', 'talentgrade') == getCallerCompanyId())
       );
+      // Explicit GPS-only employee Punch-Out path. This is an independent
+      // allow branch so legacy role/ownership helper chains cannot block a
+      // verified employee updating their own already-punched-in record.
+      allow update: if hasAuth() &&
+        isValidId(recordId) &&
+        existing().get('employeeUid', '') == request.auth.uid &&
+        incoming().get('employeeUid', '') == request.auth.uid &&
+        existing().get('employeeId', '') == incoming().get('employeeId', '') &&
+        existing().get('date', '') == incoming().get('date', '') &&
+        recordId == (existing().get('employeeId', '') + '_' + existing().get('date', '')) &&
+        ('punchInTime' in existing()) &&
+        existing().punchInTime is string &&
+        existing().punchInTime.size() > 0 &&
+        (!('punchOutTime' in existing()) || existing().punchOutTime == '' || existing().punchOutTime == null) &&
+        exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
+        get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('status', '') == 'Active' &&
+        roleDocNotInactive(request.auth.uid) &&
+        isValidEmployeePunchOutRecord(incoming()) &&
+        isValidEmployeePunchOut(incoming()) &&
+        ((!('createdAt' in existing()) && !('createdAt' in incoming())) ||
+          ('createdAt' in existing() && incoming().get('createdAt', null) == existing().createdAt)) &&
+        (!('isLate' in existing()) || incoming().get('isLate', null) == existing().isLate) &&
+        (!('lateByMinutes' in existing()) || incoming().get('lateByMinutes', null) == existing().lateByMinutes) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
+          'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
+          'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'updatedAt'
+        ]);
+
       allow delete: if isSuperAdmin() && isValidId(recordId);
     }
 
