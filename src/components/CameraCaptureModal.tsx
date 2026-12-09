@@ -123,7 +123,7 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
     return () => {
       stopCamera();
     };
-  }, [isOpen, startCamera, fetchGps, stopCamera]);
+  }, [isOpen, mode, startCamera, fetchGps, stopCamera]);
 
   const handleCapture = () => {
     const video = videoRef.current;
