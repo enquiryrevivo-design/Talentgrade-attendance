@@ -61,6 +61,19 @@ service cloud.firestore {
         get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', '') == employeeId;
     }
 
+    // For Punch-Out, the attendance record's immutable employeeUid is a direct
+    // ownership claim. Require it to match the authenticated UID and the linked
+    // employee profile to remain Active; do not require a second UID mirror in
+    // employees/{employeeId} or roles/{uid}.
+    function isActiveAttendanceRecordOwner(employeeId, recordEmployeeUid) {
+      return hasAuth() &&
+        recordEmployeeUid == request.auth.uid &&
+        isValidId(employeeId) &&
+        exists(/databases/$(database)/documents/employees/$(employeeId)) &&
+        get(/databases/$(database)/documents/employees/$(employeeId)).data.get('status', '') == 'Active' &&
+        roleDocNotInactive(request.auth.uid);
+    }
+
     function isSuperAdmin() {
       return isBootstrappedAdmin() || (
         hasAuth() &&
@@ -1711,6 +1724,7 @@ service cloud.firestore {
           )) ||
           (('punchInTime' in existing() && existing().punchInTime is string && existing().punchInTime.size() > 0) &&
             (!( 'punchOutTime' in existing() ) || existing().punchOutTime == '' || existing().punchOutTime == null) &&
+            isActiveAttendanceRecordOwner(existing().get('employeeId', ''), existing().get('employeeUid', '')) &&
             isValidEmployeePunchOut(incoming()) &&
             (!('isLate' in existing()) || !(existing().isLate is bool) || incoming().isLate == existing().isLate) &&
             (!('lateByMinutes' in existing()) || !(existing().lateByMinutes is number) || existing().lateByMinutes < 0 || existing().lateByMinutes > 1440 || incoming().lateByMinutes == existing().lateByMinutes) && (
