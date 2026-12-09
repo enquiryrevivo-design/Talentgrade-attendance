@@ -1660,7 +1660,9 @@ service cloud.firestore {
           get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId())
       );
       allow update: if isValidId(recordId) && (isValidAttendanceRecord(incoming()) || isValidEmployeePunchOutRecord(incoming())) && (
-        ((!('createdAt' in existing()) || !(existing().createdAt is timestamp)) && incoming().createdAt == request.time) ||
+        // Legacy records without createdAt must be allowed to retain that absence
+        // during Punch-Out; the client does not modify createdAt in this update.
+        ((!('createdAt' in existing()) || !(existing().createdAt is timestamp)) && !('createdAt' in incoming())) ||
         ('createdAt' in existing() && existing().createdAt is timestamp && incoming().createdAt == existing().createdAt)
       ) && (
         isSuperAdmin() ||
