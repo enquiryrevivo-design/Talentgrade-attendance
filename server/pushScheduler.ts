@@ -92,7 +92,7 @@ export class SmartAttendanceReminderService {
   constructor(options?: { dataDir?: string; transport?: PushTransportFn }) {
     const preferredDir =
       options?.dataDir ||
-      (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
+      (process.env.K_SERVICE || process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
         ? path.join('/tmp', 'talentgrade-data')
         : path.resolve(process.cwd(), '.data'));
 
@@ -101,7 +101,11 @@ export class SmartAttendanceReminderService {
       fs.mkdirSync(resolvedDir, { recursive: true });
     } catch {
       resolvedDir = path.join('/tmp', 'talentgrade-data');
-      fs.mkdirSync(resolvedDir, { recursive: true });
+      try {
+        fs.mkdirSync(resolvedDir, { recursive: true });
+      } catch {
+        // Fallback if filesystem is completely read-only
+      }
     }
 
     this.dataDir = resolvedDir;
@@ -187,9 +191,13 @@ export class SmartAttendanceReminderService {
       privateKey: generated.privateKey,
       subject: envSubj,
     };
-    const tmp = `${this.vapidFile}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(pair, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, this.vapidFile);
+    try {
+      const tmp = `${this.vapidFile}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(pair, null, 2), { mode: 0o600 });
+      fs.renameSync(tmp, this.vapidFile);
+    } catch {
+      // Non-fatal if container filesystem is read-only
+    }
     return pair;
   }
 
@@ -225,9 +233,13 @@ export class SmartAttendanceReminderService {
     if (this.state.logs.length > 2000) {
       this.state.logs = this.state.logs.slice(-2000);
     }
-    const tmp = `${this.stateFile}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, this.stateFile);
+    try {
+      const tmp = `${this.stateFile}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2), { mode: 0o600 });
+      fs.renameSync(tmp, this.stateFile);
+    } catch {
+      // Non-fatal if container filesystem is read-only
+    }
   }
 
   getPublicVapidKey(): string {

@@ -1616,6 +1616,39 @@
         "updatedAtIso",
         "updatedAt"
       ]
+    },
+    "AttendanceClientError": {
+      "title": "AttendanceClientError",
+      "description": "Durable attendance punch diagnostic error logs persisted across instances for Super Admin troubleshooting without exposing tokens, passwords, PII emails, or selfie images.",
+      "type": "object",
+      "properties": {
+        "referenceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "correlationId": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "type": "string", "enum": ["punch_in", "punch_out"] },
+        "operation": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "path": { "type": "string", "maxLength": 200 },
+        "recordId": { "type": "string", "maxLength": 160 },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "firebaseCode": { "type": "string", "maxLength": 64 },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "timezone": { "type": "string", "maxLength": 80 },
+        "stages": { "type": "array" },
+        "diagnosticsJson": { "type": "string", "maxLength": 4096 },
+        "timestampIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "referenceId",
+        "uid",
+        "action",
+        "operation",
+        "firebaseCode",
+        "errorMessage",
+        "stages",
+        "timestampIso",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -1778,6 +1811,10 @@
     "/employeeAvailability/{employeeId}": {
       "schema": { "$ref": "#/entities/EmployeeAvailability" },
       "description": "Real-time employee availability status, custom message, and expiry state."
+    },
+    "/attendanceClientErrors/{errorId}": {
+      "schema": { "$ref": "#/entities/AttendanceClientError" },
+      "description": "Durable attendance error diagnostics readable strictly by Super Admin."
     }
   }
 }

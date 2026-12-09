@@ -223,8 +223,8 @@ export function createApiApp() {
     });
   });
 
-  // Authenticated backend diagnostic logging for attendance punch failures
-  app.post('/api/attendance/client-error', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  // Authenticated backend diagnostic logging for attendance punch failures (persisted durably to Firestore + local tmp buffer)
+  app.post('/api/attendance/client-error', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const uid = req.authUser?.uid;
       if (!uid) {
@@ -235,30 +235,225 @@ export function createApiApp() {
       const sanitizeStr = (val: unknown, maxLen: number) =>
         typeof val === 'string' ? val.trim().slice(0, maxLen) : '';
 
+      const stages = Array.isArray(body.stages)
+        ? body.stages
+            .filter((s): s is string => typeof s === 'string')
+            .slice(0, 20)
+            .map((s) => s.trim().slice(0, 64))
+        : [];
+
+      let diagnostics: Record<string, unknown> | undefined;
+      if (body.diagnostics && typeof body.diagnostics === 'object' && !Array.isArray(body.diagnostics)) {
+        try {
+          const rawDiag = JSON.stringify(body.diagnostics);
+          if (rawDiag.length <= 4096) {
+            const parsed = JSON.parse(rawDiag) as Record<string, unknown>;
+            delete parsed.dataUrl;
+            delete parsed.token;
+            delete parsed.password;
+            delete parsed.email;
+            diagnostics = parsed;
+          }
+        } catch {
+          diagnostics = undefined;
+        }
+      }
+
+      const timestampIso = new Date().toISOString();
       const referenceId = `att_err_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const correlationId = sanitizeStr(body.correlationId, 64);
+      const operation = sanitizeStr(body.operation, 32) || 'unknown';
+      const docPath = sanitizeStr(body.path, 200);
+      const recordId = sanitizeStr(body.recordId, 160);
+      const employeeId = sanitizeStr(body.employeeId, 128);
+      const firebaseCode = sanitizeStr(body.firebaseCode, 64);
+      const errorMessage = sanitizeStr(body.errorMessage, 500);
+      const timezone = sanitizeStr(body.timezone, 80);
+      const diagnosticsJson = diagnostics ? JSON.stringify(diagnostics).slice(0, 4096) : '';
+
+      // Sanitized structured diagnostic entry (excludes email, tokens, passwords, selfie payloads)
       const logEntry = {
         referenceId,
-        timestamp: new Date().toISOString(),
-        uid,
-        email: req.authUser?.email || '',
-        emailVerified: Boolean(req.authUser?.email_verified),
-        signInProvider: req.authUser?.firebase?.sign_in_provider || '',
+        correlationId,
+        timestamp: timestampIso,
         action,
-        operation: sanitizeStr(body.operation, 32),
-        path: sanitizeStr(body.path, 200),
-        recordId: sanitizeStr(body.recordId, 160),
-        employeeId: sanitizeStr(body.employeeId, 128),
-        firebaseCode: sanitizeStr(body.firebaseCode, 64),
-        errorMessage: sanitizeStr(body.errorMessage, 500),
-        stack: sanitizeStr(body.stack, 2000),
-        timezone: sanitizeStr(body.timezone, 80),
+        stages,
+        operation,
+        path: docPath,
+        recordId,
+        employeeId,
+        firebaseCode,
+        errorMessage,
+        timezone,
+        ...(diagnostics ? { diagnostics } : {}),
       };
 
       console.error('[ATTENDANCE_CLIENT_ERROR]', JSON.stringify(logEntry));
+      try {
+        const logFile = '/tmp/attendance-client-errors.jsonl';
+        fs.appendFileSync(logFile, `${JSON.stringify(logEntry)}\n`, 'utf8');
+      } catch {
+        // Non-blocking diagnostic file log
+      }
+
+      if (req.bearerToken) {
+        try {
+          const { projectId, databaseId } = resolveFirebaseConfig();
+          const store = createFirestoreRestRetentionStore({
+            projectId,
+            databaseId,
+            bearerToken: req.bearerToken,
+          });
+          await Promise.race([
+            store.setDoc(
+              'attendanceClientErrors',
+              referenceId,
+              {
+                referenceId,
+                correlationId,
+                uid,
+                action,
+                operation,
+                path: docPath,
+                recordId,
+                employeeId,
+                firebaseCode,
+                errorMessage,
+                timezone,
+                stages,
+                diagnosticsJson,
+                timestampIso,
+              },
+              ['createdAt']
+            ),
+            new Promise<void>((resolve) => setTimeout(resolve, 2200)),
+          ]);
+        } catch (fsErr) {
+          console.warn('Firestore attendance diagnostic persistence warning:', fsErr instanceof Error ? fsErr.message : fsErr);
+        }
+      }
+
       return res.status(202).json({ ok: true, referenceId });
     } catch (err) {
       console.error('Failed to record attendance diagnostic error:', err);
       return res.status(500).json({ error: 'Failed to record diagnostic error' });
+    }
+  });
+
+  // Super-Admin-only correlated diagnostic log lookup by referenceId or correlationId (reads Firestore + local tmp)
+  app.get('/api/attendance/client-errors', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.bearerToken) {
+      return res.status(401).json({ error: 'Unauthorized: Missing bearer token.' });
+    }
+    const adminCheck = await verifyAndSyncFirestoreSuperAdmin(req.authUser, req.bearerToken);
+    if (!adminCheck.authorized) {
+      return res.status(403).json({ error: 'Forbidden: Super Admin access required.' });
+    }
+    try {
+      const refFilter = typeof req.query.referenceId === 'string' ? req.query.referenceId.trim() : '';
+      const corrFilter = typeof req.query.correlationId === 'string' ? req.query.correlationId.trim() : '';
+      const rawLimit = Number(req.query.limit || 25);
+      const limitCount = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, Math.round(rawLimit))) : 25;
+
+      const byRef = new Map<string, Record<string, unknown>>();
+
+      const parseDiag = (raw: unknown): Record<string, unknown> | null => {
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+          return raw as Record<string, unknown>;
+        }
+        if (typeof raw === 'string' && raw.trim()) {
+          try {
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+          } catch {
+            return null;
+          }
+        }
+        return null;
+      };
+
+      // 1. Query durable Firestore attendanceClientErrors collection
+      try {
+        const { projectId, databaseId } = resolveFirebaseConfig();
+        const store = createFirestoreRestRetentionStore({
+          projectId,
+          databaseId,
+          bearerToken: req.bearerToken,
+        });
+        const fsDocs = refFilter
+          ? await store.getDoc('attendanceClientErrors', refFilter).then((d) => (d ? [d] : []))
+          : corrFilter && store.queryByField
+          ? await store.queryByField('attendanceClientErrors', 'correlationId', corrFilter, limitCount)
+          : await store.listDocs('attendanceClientErrors', 5);
+
+        for (const docItem of fsDocs) {
+          const refId = typeof docItem.referenceId === 'string' && docItem.referenceId ? docItem.referenceId : docItem.id;
+          const corrId = typeof docItem.correlationId === 'string' ? docItem.correlationId : '';
+          if (refFilter && refId !== refFilter) continue;
+          if (corrFilter && corrId !== corrFilter) continue;
+          byRef.set(refId, {
+            referenceId: refId,
+            correlationId: corrId,
+            timestamp: typeof docItem.timestampIso === 'string' ? docItem.timestampIso : '',
+            action: docItem.action || '',
+            stages: Array.isArray(docItem.stages) ? docItem.stages : [],
+            operation: docItem.operation || '',
+            path: docItem.path || '',
+            recordId: docItem.recordId || '',
+            employeeId: docItem.employeeId || '',
+            firebaseCode: docItem.firebaseCode || '',
+            errorMessage: docItem.errorMessage || '',
+            timezone: docItem.timezone || '',
+            diagnostics: parseDiag(docItem.diagnosticsJson),
+          });
+        }
+      } catch (fsReadErr) {
+        console.warn('Firestore attendance diagnostics read warning:', fsReadErr instanceof Error ? fsReadErr.message : fsReadErr);
+      }
+
+      // 2. Merge any buffered local tmp entries
+      const logFile = '/tmp/attendance-client-errors.jsonl';
+      if (fs.existsSync(logFile)) {
+        const lines = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean);
+        for (const line of lines) {
+          try {
+            const item = JSON.parse(line) as Record<string, unknown>;
+            const refId = typeof item.referenceId === 'string' ? item.referenceId : '';
+            if (!refId) continue;
+            if (refFilter && refId !== refFilter) continue;
+            if (corrFilter && item.correlationId !== corrFilter) continue;
+            if (!byRef.has(refId)) {
+              byRef.set(refId, {
+                referenceId: refId,
+                correlationId: item.correlationId || '',
+                timestamp: item.timestamp || '',
+                action: item.action || '',
+                stages: Array.isArray(item.stages) ? item.stages : [],
+                operation: item.operation || '',
+                path: item.path || '',
+                recordId: item.recordId || '',
+                employeeId: item.employeeId || '',
+                firebaseCode: item.firebaseCode || '',
+                errorMessage: item.errorMessage || '',
+                timezone: item.timezone || '',
+                diagnostics: parseDiag(item.diagnostics),
+              });
+            }
+          } catch {
+            // Skip malformed log line
+          }
+        }
+      }
+
+      const sorted = Array.from(byRef.values())
+        .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')))
+        .slice(0, limitCount);
+
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      return res.json({ ok: true, entries: sorted });
+    } catch (err) {
+      console.error('Failed to read attendance diagnostic errors:', err);
+      return res.status(500).json({ error: 'Failed to retrieve attendance diagnostic errors.' });
     }
   });
 

@@ -34,34 +34,50 @@ service cloud.firestore {
       return hasVerifiedEmail() && request.auth.token.email is string && request.auth.token.email.lower() == 'enquiry.revivo@gmail.com';
     }
 
+    function roleDocHasActiveRole(roleDoc, expectedRole) {
+      return roleDoc != null &&
+        roleDoc.data.get('status', '') == 'Active' &&
+        (expectedRole == '' || roleDoc.data.get('role', '') == expectedRole);
+    }
+
+    function empDocMatchesActiveUid(empDoc, uid) {
+      return empDoc != null &&
+        empDoc.data.get('status', '') == 'Active' &&
+        empDoc.data.get('uid', '') == uid;
+    }
+
+    function roleDocNotInactive(uid) {
+      return !exists(/databases/$(database)/documents/roles/$(uid)) ||
+        get(/databases/$(database)/documents/roles/$(uid)).data.get('status', '') == 'Active';
+    }
+
     function isSuperAdmin() {
       return isBootstrappedAdmin() || (
         hasAuth() &&
         exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'super_admin' &&
-        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.status == 'Active'
+        roleDocHasActiveRole(get(/databases/$(database)/documents/roles/$(request.auth.uid)), 'super_admin')
       );
     }
 
     function isTeamLeader() {
       return hasAuth() &&
         exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'team_leader' &&
-        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.status == 'Active';
+        roleDocHasActiveRole(get(/databases/$(database)/documents/roles/$(request.auth.uid)), 'team_leader');
     }
 
     function isActiveEmployee() {
       return isBootstrappedAdmin() || (
         hasAuth() &&
         exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.status == 'Active'
+        roleDocHasActiveRole(get(/databases/$(database)/documents/roles/$(request.auth.uid)), '')
       );
     }
 
     function hasLeaderPermission(permKey) {
       return isTeamLeader() &&
         exists(/databases/$(database)/documents/companySettings/main) &&
-        get(/databases/$(database)/documents/companySettings/main).data.teamLeaderPermissions[permKey] == true;
+        get(/databases/$(database)/documents/companySettings/main).data.get('teamLeaderPermissions', {}) is map &&
+        get(/databases/$(database)/documents/companySettings/main).data.get('teamLeaderPermissions', {}).get(permKey, false) == true;
     }
 
     function isLeaderOrAdmin() {
@@ -228,6 +244,10 @@ service cloud.firestore {
         isStringSize(data.updatedBy, 1, 128);
     }
 
+    function isNullableStringSize(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
     function isValidAttendanceRecord(data) {
       return data.keys().hasAll([
           'employeeId', 'employeeUid', 'employeeName', 'department', 'date',
@@ -244,34 +264,47 @@ service cloud.firestore {
         isStringSize(data.employeeUid, 1, 128) &&
         isStringSize(data.employeeName, 1, 120) &&
         isStringSize(data.department, 1, 80) &&
-        isOptionalStringSize(data, 'managerUid', 128) &&
+        isNullableStringSize(data, 'managerUid', 128) &&
         isStringSize(data.date, 10, 10) &&
-        isOptionalStringSize(data, 'timezone', 80) &&
-        (!('punchInTime' in data) || data.punchInTime == null || (data.punchInTime is string && data.punchInTime.size() <= 40)) &&
-        (!( 'punchInLat' in data ) || data.punchInLat is number) &&
-        (!( 'punchInLng' in data ) || data.punchInLng is number) &&
-        (!( 'punchInAccuracy' in data ) || data.punchInAccuracy is number) &&
-        isOptionalStringSize(data, 'punchInPhotoId', 128) &&
-        (!( 'punchInPhotoExpired' in data ) || data.punchInPhotoExpired is bool) &&
-        isOptionalStringSize(data, 'punchInPhotoExpiredAt', 40) &&
-        (!('punchOutTime' in data) || data.punchOutTime == null || (data.punchOutTime is string && data.punchOutTime.size() <= 40)) &&
-        (!( 'punchOutLat' in data ) || data.punchOutLat is number) &&
-        (!( 'punchOutLng' in data ) || data.punchOutLng is number) &&
-        (!( 'punchOutAccuracy' in data ) || data.punchOutAccuracy is number) &&
-        isOptionalStringSize(data, 'punchOutPhotoId', 128) &&
-        (!( 'punchOutPhotoExpired' in data ) || data.punchOutPhotoExpired is bool) &&
-        isOptionalStringSize(data, 'punchOutPhotoExpiredAt', 40) &&
+        isNullableStringSize(data, 'timezone', 80) &&
+        isNullableStringSize(data, 'punchInTime', 64) &&
+        (!( 'punchInLat' in data ) || data.punchInLat == null || data.punchInLat is number) &&
+        (!( 'punchInLng' in data ) || data.punchInLng == null || data.punchInLng is number) &&
+        (!( 'punchInAccuracy' in data ) || data.punchInAccuracy == null || data.punchInAccuracy is number) &&
+        isNullableStringSize(data, 'punchInPhotoId', 128) &&
+        (!( 'punchInPhotoExpired' in data ) || data.punchInPhotoExpired == null || data.punchInPhotoExpired is bool) &&
+        isNullableStringSize(data, 'punchInPhotoExpiredAt', 40) &&
+        isNullableStringSize(data, 'punchOutTime', 40) &&
+        (!( 'punchOutLat' in data ) || data.punchOutLat == null || data.punchOutLat is number) &&
+        (!( 'punchOutLng' in data ) || data.punchOutLng == null || data.punchOutLng is number) &&
+        (!( 'punchOutAccuracy' in data ) || data.punchOutAccuracy == null || data.punchOutAccuracy is number) &&
+        isNullableStringSize(data, 'punchOutPhotoId', 128) &&
+        (!( 'punchOutPhotoExpired' in data ) || data.punchOutPhotoExpired == null || data.punchOutPhotoExpired is bool) &&
+        isNullableStringSize(data, 'punchOutPhotoExpiredAt', 40) &&
         data.workingMinutes is number && data.workingMinutes >= 0 && data.workingMinutes <= 1440 &&
-        isOptionalStringSize(data, 'scheduledEndTime', 5) &&
-        (!( 'expectedMinutes' in data ) || (data.expectedMinutes is number && data.expectedMinutes >= 0 && data.expectedMinutes <= 1440)) &&
+        isNullableStringSize(data, 'scheduledEndTime', 5) &&
+        (!( 'expectedMinutes' in data ) || data.expectedMinutes == null || (data.expectedMinutes is number && data.expectedMinutes >= 0 && data.expectedMinutes <= 1440)) &&
         data.status in ['Present', 'Late', 'Half Day', 'Absent', 'Leave', 'Incomplete Attendance', 'Holiday', 'Weekly Off'] &&
         data.isLate is bool &&
         data.lateByMinutes is number && data.lateByMinutes >= 0 && data.lateByMinutes <= 1440 &&
-        (!( 'isEarlyDeparture' in data ) || data.isEarlyDeparture is bool) &&
-        (!( 'earlyDepartureMinutes' in data ) || (data.earlyDepartureMinutes is number && data.earlyDepartureMinutes >= 0 && data.earlyDepartureMinutes <= 1440)) &&
-        isOptionalStringSize(data, 'notes', 500) &&
+        (!( 'isEarlyDeparture' in data ) || data.isEarlyDeparture == null || data.isEarlyDeparture is bool) &&
+        (!( 'earlyDepartureMinutes' in data ) || data.earlyDepartureMinutes == null || (data.earlyDepartureMinutes is number && data.earlyDepartureMinutes >= 0 && data.earlyDepartureMinutes <= 1440)) &&
+        isNullableStringSize(data, 'notes', 500) &&
         data.createdAt is timestamp &&
         data.updatedAt == request.time;
+    }
+
+    function isValidEmployeePunchOut(data) {
+      return isStringSize(data.punchOutTime, 10, 40) &&
+        isStringSize(data.punchOutPhotoId, 1, 128) &&
+        'punchOutLat' in data && data.punchOutLat is number && data.punchOutLat >= -90 && data.punchOutLat <= 90 &&
+        'punchOutLng' in data && data.punchOutLng is number && data.punchOutLng >= -180 && data.punchOutLng <= 180 &&
+        'punchOutAccuracy' in data && data.punchOutAccuracy is number && data.punchOutAccuracy >= 0 && data.punchOutAccuracy <= 5000000 &&
+        data.status in ['Present', 'Late', 'Half Day'] &&
+        'isEarlyDeparture' in data && data.isEarlyDeparture is bool &&
+        'earlyDepartureMinutes' in data && data.earlyDepartureMinutes is number && data.earlyDepartureMinutes >= 0 && data.earlyDepartureMinutes <= 1440 &&
+        'expectedMinutes' in data && data.expectedMinutes is number && data.expectedMinutes >= 0 && data.expectedMinutes <= 1440 &&
+        isNullableStringSize(data, 'scheduledEndTime', 5);
     }
 
     function isValidAttendancePhoto(data) {
@@ -751,11 +784,17 @@ service cloud.firestore {
     }
 
     function getCallerDepartment() {
-      return get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.employeeId)).data.department;
+      return exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
+        exists(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.get('employeeId', '')))
+        ? get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.get('employeeId', ''))).data.get('department', '')
+        : '';
     }
 
     function getCallerCompanyId() {
-      return get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.employeeId)).data.get('companyId', 'talentgrade');
+      return exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
+        exists(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.get('employeeId', '')))
+        ? get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.get('employeeId', ''))).data.get('companyId', 'talentgrade')
+        : 'talentgrade';
     }
 
     function getCallerEmployeeId() {
@@ -765,13 +804,14 @@ service cloud.firestore {
     }
 
     function isOwningActiveEmployee(employeeId) {
-      return isActiveEmployee() &&
-        exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.employeeId == employeeId &&
+      return hasAuth() &&
+        isValidId(employeeId) &&
         exists(/databases/$(database)/documents/employees/$(employeeId)) &&
-        get(/databases/$(database)/documents/employees/$(employeeId)).data.status == 'Active' &&
-        get(/databases/$(database)/documents/employees/$(employeeId)).data.get('uid', '') == request.auth.uid &&
-        get(/databases/$(database)/documents/employees/$(employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId();
+        empDocMatchesActiveUid(
+          get(/databases/$(database)/documents/employees/$(employeeId)),
+          request.auth.uid
+        ) &&
+        roleDocNotInactive(request.auth.uid);
     }
 
     function isValidExpenseClaim(data) {
@@ -1572,9 +1612,9 @@ service cloud.firestore {
         (isActiveEmployee() && resource == null) ||
         (resource != null && (
           existing().get('employeeUid', '') == request.auth.uid ||
-          (existing().get('employeeUid', '') in ['', existing().get('employeeId', '')] &&
-            isOwningActiveEmployee(existing().get('employeeId', ''))) ||
+          isOwningActiveEmployee(existing().get('employeeId', '')) ||
           (isTeamLeader() &&
+            isValidId(existing().get('employeeId', '')) &&
             exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
             get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('companyId', 'talentgrade') == getCallerCompanyId() &&
             (existing().get('managerUid', '') == request.auth.uid || hasLeaderPermission('canViewAllEmployees')))
@@ -1589,62 +1629,70 @@ service cloud.firestore {
       );
       allow create: if isValidId(recordId) && isValidAttendanceRecord(incoming()) && incoming().createdAt == request.time && (
         isSuperAdmin() ||
-        ((hasLeaderPermission('canEditAttendance') || hasLeaderPermission('canApproveCorrections')) &&
-          exists(/databases/$(database)/documents/employees/$(incoming().employeeId)) &&
-          get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId()) ||
         (isOwningActiveEmployee(incoming().employeeId) &&
           incoming().employeeUid == request.auth.uid &&
-          recordId == (incoming().employeeId + '_' + incoming().date))
+          recordId == (incoming().employeeId + '_' + incoming().date)) ||
+        ((hasLeaderPermission('canEditAttendance') || hasLeaderPermission('canApproveCorrections')) &&
+          exists(/databases/$(database)/documents/employees/$(incoming().employeeId)) &&
+          get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId())
       );
       allow update: if isValidId(recordId) && isValidAttendanceRecord(incoming()) && (
-        (!('createdAt' in existing()) && incoming().createdAt == request.time) ||
-        ('createdAt' in existing() && incoming().createdAt == existing().createdAt)
+        ((!('createdAt' in existing()) || !(existing().createdAt is timestamp)) && incoming().createdAt == request.time) ||
+        ('createdAt' in existing() && existing().createdAt is timestamp && incoming().createdAt == existing().createdAt)
       ) && (
         isSuperAdmin() ||
-        ((hasLeaderPermission('canEditAttendance') || hasLeaderPermission('canApproveCorrections')) &&
-          incoming().employeeId == existing().employeeId &&
-          incoming().date == existing().date &&
-          exists(/databases/$(database)/documents/employees/$(existing().employeeId)) &&
-          get(/databases/$(database)/documents/employees/$(existing().employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId()) ||
-        (isOwningActiveEmployee(existing().employeeId) &&
+        (isOwningActiveEmployee(existing().get('employeeId', '')) &&
           incoming().employeeUid == request.auth.uid &&
-          incoming().employeeId == existing().employeeId &&
-          incoming().date == existing().date &&
-          recordId == (existing().employeeId + '_' + existing().date) && (
+          incoming().employeeId == existing().get('employeeId', '') &&
+          incoming().date == existing().get('date', '') &&
+          recordId == (existing().get('employeeId', '') + '_' + existing().get('date', '')) &&
+          (!('employeeName' in existing()) || !(existing().employeeName is string) || existing().employeeName.matches('^\\s*$') || existing().employeeName.size() > 120 || incoming().employeeName == existing().employeeName) &&
+          (!('department' in existing()) || !(existing().department is string) || existing().department.matches('^\\s*$') || existing().department.size() > 80 || incoming().department == existing().department) && (
           ((!( 'punchInTime' in existing() ) || existing().punchInTime == '' || existing().punchInTime == null) && (
             (existing().get('employeeUid', '') == request.auth.uid &&
               incoming().employeeUid == existing().get('employeeUid', '') &&
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'timezone', 'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy',
+                'employeeName', 'department', 'timezone', 'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy',
                 'punchInPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
                 'status', 'isLate', 'lateByMinutes', 'isEarlyDeparture', 'earlyDepartureMinutes',
                 'createdAt', 'updatedAt'
               ])) ||
-            (existing().get('employeeUid', '') in ['', existing().get('employeeId', '')] &&
+            (existing().get('employeeUid', '') != request.auth.uid &&
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'employeeUid', 'timezone', 'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy',
+                'employeeUid', 'employeeName', 'department', 'timezone', 'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy',
                 'punchInPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
                 'status', 'isLate', 'lateByMinutes', 'isEarlyDeparture', 'earlyDepartureMinutes',
                 'createdAt', 'updatedAt'
               ]))
           )) ||
           (('punchInTime' in existing() && existing().punchInTime is string && existing().punchInTime.size() > 0) &&
-            (!( 'punchOutTime' in existing() ) || existing().punchOutTime == '' || existing().punchOutTime == null) && (
+            (!( 'punchOutTime' in existing() ) || existing().punchOutTime == '' || existing().punchOutTime == null) &&
+            isValidEmployeePunchOut(incoming()) &&
+            (!('isLate' in existing()) || !(existing().isLate is bool) || incoming().isLate == existing().isLate) &&
+            (!('lateByMinutes' in existing()) || !(existing().lateByMinutes is number) || existing().lateByMinutes < 0 || existing().lateByMinutes > 1440 || incoming().lateByMinutes == existing().lateByMinutes) && (
             (existing().get('employeeUid', '') == request.auth.uid &&
               incoming().employeeUid == existing().get('employeeUid', '') &&
               incoming().diff(existing()).affectedKeys().hasOnly([
+                'employeeName', 'department', 'isLate', 'lateByMinutes',
                 'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
                 'punchOutPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
                 'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'createdAt', 'updatedAt'
               ])) ||
-            (existing().get('employeeUid', '') in ['', existing().get('employeeId', '')] &&
+            (existing().get('employeeUid', '') != request.auth.uid &&
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'employeeUid', 'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
+                'employeeUid', 'employeeName', 'department', 'isLate', 'lateByMinutes',
+                'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
                 'punchOutPhotoId', 'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
                 'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'createdAt', 'updatedAt'
               ]))
           ))
-        ))
+        )) ||
+        ((hasLeaderPermission('canEditAttendance') || hasLeaderPermission('canApproveCorrections')) &&
+          incoming().employeeId == existing().get('employeeId', '') &&
+          incoming().date == existing().get('date', '') &&
+          isValidId(existing().get('employeeId', '')) &&
+          exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
+          get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('companyId', 'talentgrade') == getCallerCompanyId())
       );
       allow delete: if isSuperAdmin() && isValidId(recordId);
     }
@@ -1664,7 +1712,7 @@ service cloud.firestore {
         isTeamLeader() ||
         resource.data.employeeUid == request.auth.uid
       );
-      allow create: if isValidId(photoId) && isValidAttendancePhoto(incoming()) && isActiveEmployee() && (
+      allow create: if isValidId(photoId) && isValidAttendancePhoto(incoming()) && (
         isSuperAdmin() ||
         (isOwningActiveEmployee(incoming().employeeId) && incoming().employeeUid == request.auth.uid)
       );
@@ -2676,6 +2724,45 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['approvedLeaveFrom', 'approvedLeaveTo', 'updatedAt']))
         );
       allow delete: if isSuperAdmin() && isValidId(employeeId);
+    }
+
+    function isValidAttendanceClientError(data) {
+      return data.keys().hasAll([
+          'referenceId', 'uid', 'action', 'operation', 'firebaseCode',
+          'errorMessage', 'stages', 'timestampIso', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'referenceId', 'correlationId', 'uid', 'action', 'operation', 'path',
+          'recordId', 'employeeId', 'firebaseCode', 'errorMessage', 'timezone',
+          'stages', 'diagnosticsJson', 'timestampIso', 'createdAt'
+        ]) &&
+        isStringSize(data.referenceId, 1, 128) &&
+        isOptionalStringSize(data, 'correlationId', 64) &&
+        isStringSize(data.uid, 1, 128) &&
+        data.action in ['punch_in', 'punch_out'] &&
+        isStringSize(data.operation, 1, 32) &&
+        isOptionalStringSize(data, 'path', 200) &&
+        isOptionalStringSize(data, 'recordId', 160) &&
+        isOptionalStringSize(data, 'employeeId', 128) &&
+        data.firebaseCode is string && data.firebaseCode.size() <= 64 &&
+        data.errorMessage is string && data.errorMessage.size() <= 500 &&
+        isOptionalStringSize(data, 'timezone', 80) &&
+        data.stages is list && data.stages.size() <= 20 &&
+        (data.stages.size() == 0 || data.stages[0] is string) &&
+        isOptionalStringSize(data, 'diagnosticsJson', 4096) &&
+        isStringSize(data.timestampIso, 10, 40) &&
+        data.createdAt == request.time;
+    }
+
+    match /attendanceClientErrors/{errorId} {
+      allow get: if hasAuth() && isSuperAdmin() && isValidId(errorId);
+      allow list: if hasAuth() && (isBootstrappedAdmin() || isSuperAdmin());
+      allow create: if hasAuth() &&
+        isValidId(errorId) &&
+        isValidAttendanceClientError(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().referenceId == errorId;
+      allow update, delete: if false;
     }
   }
 }

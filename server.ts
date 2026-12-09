@@ -10,10 +10,12 @@ const __dirname = path.dirname(__filename);
 async function startServer() {
   const { app, getReminderService } = createApiApp();
   const httpServer = http.createServer(app);
-  const PORT = 3000;
+  const envPort = Number(process.env.PORT);
+  const PORT = Number.isFinite(envPort) && envPort > 0 ? envPort : 3000;
 
-  // Start background Smart Attendance Reminders scheduler (runs continuously even when portal tabs are closed)
-  getReminderService().startScheduler(30_000);
+  app.get('/healthz', (_req: Request, res: Response) => {
+    res.status(200).json({ ok: true });
+  });
 
   // Vite middleware in development, static dist in production
   if (process.env.NODE_ENV !== 'production') {
@@ -36,6 +38,12 @@ async function startServer() {
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`TalentGrade HR server running on http://0.0.0.0:${PORT}`);
+    try {
+      // Start background Smart Attendance Reminders scheduler (runs continuously even when portal tabs are closed)
+      getReminderService().startScheduler(30_000);
+    } catch (err) {
+      console.error('Background Smart Attendance Reminder scheduler failed to start:', err);
+    }
   });
 }
 

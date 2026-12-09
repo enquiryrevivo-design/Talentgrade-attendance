@@ -24,6 +24,7 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -104,11 +105,14 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
 
   useEffect(() => {
     if (isOpen) {
+      submittingRef.current = false;
+      setSubmitting(false);
       setCapturedPhoto(null);
       setSubmitError(null);
       startCamera();
       fetchGps();
     } else {
+      submittingRef.current = false;
       stopCamera();
     }
     return () => {
@@ -200,6 +204,8 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
       msg.includes('already punched in') ||
       msg.includes('session has expired') ||
       msg.includes('Session account mismatch') ||
+      msg.includes('Attendance update conflicted') ||
+      msg.includes('Attendance record validation failed') ||
       msg.includes('Unable to complete punch-out') ||
       msg.includes('Unable to complete punch-in')
     ) {
@@ -210,7 +216,8 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
   };
 
   const handleSubmit = async () => {
-    if (!capturedPhoto || !coords) return;
+    if (submittingRef.current || !capturedPhoto || !coords) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -225,6 +232,7 @@ export function CameraCaptureModal({ mode, isOpen, onClose, onConfirm }: CameraC
     } catch (err: unknown) {
       setSubmitError(formatAttendanceModalError(err));
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
