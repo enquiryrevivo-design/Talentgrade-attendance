@@ -1767,29 +1767,6 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
           get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('companyId', 'talentgrade') == getCallerCompanyId())
       );
-      // GPS-only employee Punch-Out. Keep authorization minimal and auditable:
-      // the signed-in UID must own the immutable record, have punched in, and
-      // may change only the Punch-Out fields. Employees cannot change identity,
-      // Punch-In data, or any other employee's record.
-      allow update: if request.auth != null &&
-        resource.data.employeeUid == request.auth.uid &&
-        request.resource.data.employeeUid == request.auth.uid &&
-        resource.data.employeeId is string &&
-        resource.data.date is string &&
-        resource.data.employeeId.size() > 0 &&
-        resource.data.date.size() == 10 &&
-        resource.data.employeeId == request.resource.data.employeeId &&
-        resource.data.date == request.resource.data.date &&
-        recordId == (resource.data.employeeId + '_' + resource.data.date) &&
-        resource.data.punchInTime is string &&
-        resource.data.punchInTime.size() > 0 &&
-        (!('punchOutTime' in resource.data) || resource.data.punchOutTime == '' || resource.data.punchOutTime == null) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
-          'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
-          'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'updatedAt'
-        ]);
-
       allow delete: if isSuperAdmin() && isValidId(recordId);
     }
 
