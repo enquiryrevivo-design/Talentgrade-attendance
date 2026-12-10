@@ -1812,7 +1812,7 @@ async function reportAttendanceClientError(params: {
   const fallbackRefId = `att_err_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   try {
     const safeDiagJson = params.diagnostics
-      ? JSON.stringify(params.diagnostics).slice(0, 4096)
+      ? JSON.stringify(params.diagnostics).slice(0, 12000)
       : '';
     await setDoc(
       doc(db, 'attendanceClientErrors', fallbackRefId),
