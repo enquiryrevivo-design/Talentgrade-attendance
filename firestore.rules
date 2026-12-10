@@ -1767,10 +1767,10 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
           get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('companyId', 'talentgrade') == getCallerCompanyId())
       );
-      // GPS-only employee Punch-Out. The immutable employeeUid on the
-      // attendance record is the ownership anchor. This avoids extra employee/
-      // role document lookups while keeping the write restricted to this user's
-      // own record and the Punch-Out field allowlist.
+      // GPS-only employee Punch-Out. Keep authorization minimal and auditable:
+      // the signed-in UID must own the immutable record, have punched in, and
+      // may change only the Punch-Out fields. Employees cannot change identity,
+      // Punch-In data, or any other employee's record.
       allow update: if hasAuth() &&
         existing().get('employeeUid', '') == request.auth.uid &&
         incoming().get('employeeUid', '') == request.auth.uid &&
@@ -1784,26 +1784,6 @@ service cloud.firestore {
         existing().get('punchInTime', '') is string &&
         existing().get('punchInTime', '').size() > 0 &&
         (!('punchOutTime' in existing()) || existing().punchOutTime == '' || existing().punchOutTime == null) &&
-        incoming().get('punchOutTime', '') is string &&
-        incoming().punchOutTime.size() >= 10 &&
-        incoming().punchOutTime.size() <= 40 &&
-        incoming().get('punchOutLat', null) is number &&
-        incoming().punchOutLat >= -90 && incoming().punchOutLat <= 90 &&
-        incoming().get('punchOutLng', null) is number &&
-        incoming().punchOutLng >= -180 && incoming().punchOutLng <= 180 &&
-        incoming().get('punchOutAccuracy', null) is number &&
-        incoming().punchOutAccuracy >= 0 && incoming().punchOutAccuracy <= 5000000 &&
-        incoming().get('workingMinutes', null) is number &&
-        incoming().workingMinutes >= 0 && incoming().workingMinutes <= 1440 &&
-        incoming().get('status', '') in ['Present', 'Late', 'Half Day'] &&
-        incoming().get('isEarlyDeparture', null) is bool &&
-        incoming().get('earlyDepartureMinutes', null) is number &&
-        incoming().earlyDepartureMinutes >= 0 && incoming().earlyDepartureMinutes <= 1440 &&
-        incoming().get('expectedMinutes', null) is number &&
-        incoming().expectedMinutes >= 0 && incoming().expectedMinutes <= 1440 &&
-        incoming().get('scheduledEndTime', '') is string &&
-        incoming().scheduledEndTime.size() <= 5 &&
-        incoming().get('updatedAt', null) == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
           'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
