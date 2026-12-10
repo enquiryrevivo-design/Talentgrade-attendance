@@ -1,4 +1,4 @@
-import { CompanyId } from './companyConfig';
+import { CompanyId } from './companyConfig.js';
 
 export type LifecycleWorkflowType = 'onboarding' | 'offboarding';
 
