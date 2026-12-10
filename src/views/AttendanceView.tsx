@@ -596,8 +596,14 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
         onOpenSettings={onNavigate ? () => onNavigate('settings') : undefined}
       />
 
+      {employee.role === 'employee' && (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-xs text-amber-800 dark:text-amber-300">
+          Attendance history and team records are temporarily hidden for employees. Your Punch-In and Punch-Out controls remain available above.
+        </div>
+      )}
+
       {/* Filters & View Mode Bar */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      {employee.role !== 'employee' && <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <div>
             <label className="sr-only">Month</label>
@@ -676,10 +682,10 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
             Working Hours
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* Working Hours Graph View */}
-      {viewMode === 'analytics' && (
+      {employee.role !== 'employee' && viewMode === 'analytics' && (
         <WorkingHoursAnalytics
           targetEmployee={calendarTargetEmp}
           attendanceRecords={records.filter((r) => r.employeeId === calendarTargetEmpId)}
@@ -691,7 +697,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
       )}
 
       {/* Calendar View */}
-      {viewMode === 'calendar' && (
+      {employee.role !== 'employee' && viewMode === 'calendar' && (
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <h2 className="text-sm font-semibold">
@@ -771,7 +777,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
       )}
 
       {/* Attendance Table */}
-      {viewMode === 'list' && (
+      {employee.role !== 'employee' && viewMode === 'list' && (
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
           {loading ? (
             <div className="p-5 space-y-3">
