@@ -1779,7 +1779,14 @@ service cloud.firestore {
         existing().get('punchInTime', '') is string &&
         existing().get('punchInTime', '').size() > 0 &&
         (!('punchOutTime' in existing()) || existing().punchOutTime == '' || existing().punchOutTime == null) &&
-        isValidEmployeePunchOutRecord(incoming()) &&
+        // Validate only the fields written by Punch-Out. Do not validate
+        // unrelated legacy fields on the existing attendance document.
+        isValidEmployeePunchOut(incoming()) &&
+        incoming().workingMinutes is number &&
+        incoming().workingMinutes >= 0 &&
+        incoming().workingMinutes <= 1440 &&
+        incoming().isLate is bool &&
+        incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
           'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
