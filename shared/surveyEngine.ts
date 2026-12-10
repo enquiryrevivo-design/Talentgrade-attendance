@@ -1,4 +1,4 @@
-import { CompanyId, normalizeCompanyId } from './companyConfig';
+import { CompanyId, normalizeCompanyId } from './companyConfig.js';
 
 export const MIN_ANONYMITY_THRESHOLD = 5;
 
