@@ -1,6 +1,6 @@
-import type { CompanySettings, Employee, AttendanceRecord, AttendanceCorrection, AttendanceStatus } from '../src/types/hr';
-import { getLocalTodayForTimezone, hhmmToMinutes, isValidDateStr, isValidHHmm, resolveSafeTimezone, utcIsoToLocalHHmm } from './regularizationEngine';
-import { resolveEmployeeScheduleForDate } from './workingHoursSchedule';
+import type { CompanySettings, Employee, AttendanceRecord, AttendanceCorrection, AttendanceStatus } from '../src/types/hr.js';
+import { getLocalTodayForTimezone, hhmmToMinutes, isValidDateStr, isValidHHmm, resolveSafeTimezone, utcIsoToLocalHHmm } from './regularizationEngine.js';
+import { resolveEmployeeScheduleForDate } from './workingHoursSchedule.js';
 
 export type WorkingHoursRangePreset = '7d' | '30d' | 'month' | 'custom';
 
