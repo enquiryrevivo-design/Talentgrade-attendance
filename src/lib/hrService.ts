@@ -2358,6 +2358,40 @@ export async function punchOut(params: {
         diagnostics.step = 'tx_update';
         diagnostics.recordShape = summarizeRecordShapeForDiag(rawPrev, actorUid, params.recordId);
         diagnostics.updateKeys = Object.keys(updatePayload).sort();
+        diagnostics.punchOutRuleProbe = {
+          prevUidMatchesActor: rawPrev.employeeUid === actorUid,
+          nextUidMatchesActor: (rawPrev.employeeUid === actorUid) &&
+            (updatePayload.employeeUid === undefined || updatePayload.employeeUid === actorUid),
+          employeeIdMatchesRecord: params.recordId === `${String(rawPrev.employeeId || '')}_${String(rawPrev.date || '')}`,
+          punchInTimePresent: typeof rawPrev.punchInTime === 'string' && rawPrev.punchInTime.length > 0,
+          punchOutWasEmpty: !rawPrev.punchOutTime || rawPrev.punchOutTime === '',
+          punchOutTimeType: typeof updatePayload.punchOutTime,
+          punchOutTimeLength: typeof updatePayload.punchOutTime === 'string' ? updatePayload.punchOutTime.length : -1,
+          punchOutLatType: typeof updatePayload.punchOutLat,
+          punchOutLngType: typeof updatePayload.punchOutLng,
+          punchOutAccuracyType: typeof updatePayload.punchOutAccuracy,
+          workingMinutesType: typeof updatePayload.workingMinutes,
+          workingMinutesValue: updatePayload.workingMinutes,
+          statusValue: updatePayload.status,
+          isEarlyDepartureType: typeof updatePayload.isEarlyDeparture,
+          earlyDepartureMinutesType: typeof updatePayload.earlyDepartureMinutes,
+          expectedMinutesType: typeof updatePayload.expectedMinutes,
+          scheduledEndTimeType: typeof updatePayload.scheduledEndTime,
+          scheduledEndTimeLength: typeof updatePayload.scheduledEndTime === 'string' ? updatePayload.scheduledEndTime.length : -1,
+          createdAtKind: updatePayload.createdAt === undefined ? 'unchanged' :
+            (isFirestoreTimestampLike(updatePayload.createdAt) ? 'timestamp' :
+              (isFirestoreFieldValueSentinel(updatePayload.createdAt) ? 'server_timestamp' : typeof updatePayload.createdAt)),
+          updatedAtKind: isFirestoreTimestampLike(updatePayload.updatedAt) ? 'timestamp' :
+            (isFirestoreFieldValueSentinel(updatePayload.updatedAt) ? 'server_timestamp' : typeof updatePayload.updatedAt),
+          needsUidLink,
+          needsCreatedAtHeal,
+          needsIsLateHeal,
+          needsLateByHeal,
+          needsNameHeal,
+          needsDeptHeal,
+          employeeStatusFromLoadedProfile: params.employee.status,
+          precheckValid: precheck.valid,
+        };
         if (!precheck.valid) {
           diagnostics.rulePrecheckFailures = precheck.failures;
         }
