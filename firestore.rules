@@ -74,6 +74,18 @@ service cloud.firestore {
         roleDocNotInactive(request.auth.uid);
     }
 
+    // Attendance ownership is anchored to the employee profile UID itself.
+    // This avoids blocking attendance when a legacy/mirrored roles document is
+    // missing or out of sync, while still requiring an active, directly linked
+    // employee profile.
+    function isDirectActiveAttendanceEmployee(employeeId) {
+      return hasAuth() &&
+        isValidId(employeeId) &&
+        exists(/databases/$(database)/documents/employees/$(employeeId)) &&
+        get(/databases/$(database)/documents/employees/$(employeeId)).data.get('status', '') == 'Active' &&
+        get(/databases/$(database)/documents/employees/$(employeeId)).data.get('uid', '') == request.auth.uid;
+    }
+
     function isSuperAdmin() {
       return isBootstrappedAdmin() || (
         hasAuth() &&
@@ -1672,13 +1684,15 @@ service cloud.firestore {
       allow list: if hasAuth() && (
         isBootstrappedAdmin() ||
         isSuperAdmin() ||
-        hasLeaderPermission('canViewAllEmployees') ||
         resource.data.employeeUid == request.auth.uid ||
-        resource.data.managerUid == request.auth.uid
+        (isTeamLeader() && (
+          hasLeaderPermission('canViewAllEmployees') ||
+          resource.data.managerUid == request.auth.uid
+        ))
       );
       allow create: if isValidId(recordId) && isValidAttendanceRecord(incoming()) && incoming().createdAt == request.time && (
         isSuperAdmin() ||
-        (isOwningActiveEmployee(incoming().employeeId) &&
+        (isDirectActiveAttendanceEmployee(incoming().employeeId) &&
           incoming().employeeUid == request.auth.uid &&
           recordId == (incoming().employeeId + '_' + incoming().date)) ||
         ((hasLeaderPermission('canEditAttendance') || hasLeaderPermission('canApproveCorrections')) &&
@@ -1753,10 +1767,10 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
           get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('companyId', 'talentgrade') == getCallerCompanyId())
       );
-      // GPS-only employee Punch-Out: the employee may update only their own
-      // active attendance record after a successful Punch-In. Identity and
-      // Punch-In fields remain immutable; only the Punch-Out allowlist changes.
-      allow update: if request.auth != null &&
+      // GPS-only employee Punch-Out. Mirror the Super Admin data validation,
+      // but scope the write strictly to the authenticated employee's own active
+      // record and the exact Punch-Out fields. No role-document mirror required.
+      allow update: if isDirectActiveAttendanceEmployee(existing().get('employeeId', '')) &&
         existing().get('employeeUid', '') == request.auth.uid &&
         incoming().get('employeeUid', '') == request.auth.uid &&
         existing().get('employeeId', '') == incoming().get('employeeId', '') &&
@@ -1765,12 +1779,7 @@ service cloud.firestore {
         existing().get('punchInTime', '') is string &&
         existing().get('punchInTime', '').size() > 0 &&
         (!('punchOutTime' in existing()) || existing().punchOutTime == '' || existing().punchOutTime == null) &&
-        exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
-        get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('status', '') == 'Active' &&
-        isValidEmployeePunchOut(incoming()) &&
-        incoming().workingMinutes is number &&
-        incoming().workingMinutes >= 0 &&
-        incoming().workingMinutes <= 1440 &&
+        isValidEmployeePunchOutRecord(incoming()) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
           'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
@@ -1797,7 +1806,7 @@ service cloud.firestore {
       );
       allow create: if isValidId(photoId) && isValidAttendancePhoto(incoming()) && (
         isSuperAdmin() ||
-        (isOwningActiveEmployee(incoming().employeeId) && incoming().employeeUid == request.auth.uid)
+        (isDirectActiveAttendanceEmployee(incoming().employeeId) && incoming().employeeUid == request.auth.uid)
       );
       allow update: if false;
       allow delete: if isSuperAdmin() && isValidId(photoId);
