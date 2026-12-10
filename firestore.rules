@@ -2443,6 +2443,45 @@ service cloud.firestore {
             incoming().status in ['Not Started', 'In Progress', 'Completed'] &&
             incoming().diff(existing()).affectedKeys().hasOnly(['completionPercentage', 'status', 'completedAtIso', 'updatedAt']))
         );
+      // Narrow employee GPS-only Punch-Out path. This deliberately avoids
+      // re-validating legacy profile fields on the full attendance document.
+      // It can only complete an existing active employee's own open shift.
+      allow update: if hasAuth() &&
+        isValidId(recordId) &&
+        existing().employeeUid == request.auth.uid &&
+        isDirectActiveAttendanceEmployee(existing().employeeId) &&
+        existing().punchInTime is string &&
+        existing().punchInTime.size() > 0 &&
+        (!( 'punchOutTime' in existing()) || existing().punchOutTime == '' || existing().punchOutTime == null) &&
+        incoming().employeeUid == existing().employeeUid &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().date == existing().date &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().punchOutTime is string &&
+        incoming().punchOutTime.size() >= 10 &&
+        incoming().punchOutTime.size() <= 40 &&
+        incoming().punchOutLat is number &&
+        incoming().punchOutLat >= -90 && incoming().punchOutLat <= 90 &&
+        incoming().punchOutLng is number &&
+        incoming().punchOutLng >= -180 && incoming().punchOutLng <= 180 &&
+        incoming().punchOutAccuracy is number &&
+        incoming().punchOutAccuracy >= 0 && incoming().punchOutAccuracy <= 5000000 &&
+        incoming().workingMinutes is number &&
+        incoming().workingMinutes >= 0 && incoming().workingMinutes <= 1440 &&
+        incoming().status in ['Present', 'Late', 'Half Day'] &&
+        incoming().isEarlyDeparture is bool &&
+        incoming().earlyDepartureMinutes is number &&
+        incoming().earlyDepartureMinutes >= 0 && incoming().earlyDepartureMinutes <= 1440 &&
+        incoming().expectedMinutes is number &&
+        incoming().expectedMinutes >= 0 && incoming().expectedMinutes <= 1440 &&
+        incoming().scheduledEndTime is string &&
+        incoming().scheduledEndTime.size() == 5 &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
+          'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
+          'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'updatedAt'
+        ]);
       allow delete: if isValidId(recordId) && isSuperAdmin();
     }
 
