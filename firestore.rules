@@ -2832,7 +2832,7 @@ service cloud.firestore {
         isOptionalStringSize(data, 'timezone', 80) &&
         data.stages is list && data.stages.size() <= 20 &&
         (data.stages.size() == 0 || data.stages[0] is string) &&
-        isOptionalStringSize(data, 'diagnosticsJson', 4096) &&
+        isOptionalStringSize(data, 'diagnosticsJson', 12000) &&
         isStringSize(data.timestampIso, 10, 40) &&
         data.createdAt == request.time;
     }
