@@ -475,8 +475,20 @@ export function SettingsView() {
                 if (!user) throw new Error('Super Admin session not found. Please sign in again.');
                 const token = await user.getIdToken(true);
                 const response = await fetch('/api/attendance/client-errors?referenceId=' + encodeURIComponent(diagnosticRef.trim()), { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
-                const payload = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error((payload.error || 'Diagnostic lookup failed (' + response.status + ').') + (payload.diagnostic ? ' Details: ' + payload.diagnostic : ''));
+                const rawResponse = await response.text();
+                let payload: Record<string, unknown> = {};
+                try {
+                  const parsed = rawResponse ? JSON.parse(rawResponse) : {};
+                  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) payload = parsed as Record<string, unknown>;
+                } catch {
+                  payload = {};
+                }
+                if (!response.ok) {
+                  const serverError = typeof payload.error === 'string' ? payload.error : 'Diagnostic lookup failed (' + response.status + ').';
+                  const detail = typeof payload.diagnostic === 'string' ? payload.diagnostic : '';
+                  const rawDetail = !detail && rawResponse ? rawResponse.slice(0, 900) : '';
+                  throw new Error(serverError + (detail ? ' Details: ' + detail : rawDetail ? ' Response: ' + rawDetail : ''));
+                }
                 const items = Array.isArray(payload.entries) ? payload.entries : Array.isArray(payload.items) ? payload.items : Array.isArray(payload.results) ? payload.results : [];
                 const found = items[0] || payload.item || payload.diagnostic || payload;
                 if (!found || (typeof found === 'object' && Object.keys(found).length === 0)) throw new Error('No diagnostic found for this reference.');
