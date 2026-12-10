@@ -51,11 +51,21 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       app(req as Parameters<Express>[0], res as Parameters<Express>[1]);
     });
   } catch (err) {
-    console.error('Unhandled API handler error:', err instanceof Error ? err.message : 'Unknown error');
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('Unhandled API handler error:', message);
     if (!res.headersSent) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ error: 'Internal server error handling API request' }));
+      res.setHeader('Cache-Control', 'no-store');
+      const isDiagnosticLookup = (req.url || '').includes('/attendance/client-errors');
+      const safeMessage = message
+        .replace(/Bearer\\s+[A-Za-z0-9._~-]+/gi, 'Bearer [redacted]')
+        .replace(/-----BEGIN PRIVATE KEY-----[\\s\\S]*?-----END PRIVATE KEY-----/g, '[private key redacted]')
+        .slice(0, 700);
+      res.end(JSON.stringify({
+        error: 'Internal server error handling API request',
+        ...(isDiagnosticLookup ? { diagnostic: safeMessage || 'Unhandled API initialization or dispatch error' } : {}),
+      }));
     }
   }
 }
