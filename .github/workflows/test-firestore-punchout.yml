@@ -1,0 +1,27 @@
+name: Test Firestore Punch-Out Rules
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'firestore.rules'
+      - 'test-firestore-punchout.mjs'
+      - '.github/workflows/test-firestore-punchout.yml'
+permissions:
+  contents: read
+jobs:
+  rules-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install test dependencies
+        run: npm install --no-save @firebase/rules-unit-testing firebase-tools firebase
+      - name: Run Firestore rules emulator test
+        run: npx firebase emulators:exec --only firestore --project demo-attendance-rules "node test-firestore-punchout.mjs"
