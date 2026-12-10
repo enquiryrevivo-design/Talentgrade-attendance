@@ -1771,20 +1771,20 @@ service cloud.firestore {
       // the signed-in UID must own the immutable record, have punched in, and
       // may change only the Punch-Out fields. Employees cannot change identity,
       // Punch-In data, or any other employee's record.
-      allow update: if hasAuth() &&
-        existing().get('employeeUid', '') == request.auth.uid &&
-        incoming().get('employeeUid', '') == request.auth.uid &&
-        existing().get('employeeId', '') is string &&
-        existing().get('date', '') is string &&
-        existing().get('employeeId', '').size() > 0 &&
-        existing().get('date', '').size() == 10 &&
-        existing().get('employeeId', '') == incoming().get('employeeId', '') &&
-        existing().get('date', '') == incoming().get('date', '') &&
-        recordId == (existing().get('employeeId', '') + '_' + existing().get('date', '')) &&
-        existing().get('punchInTime', '') is string &&
-        existing().get('punchInTime', '').size() > 0 &&
-        (!('punchOutTime' in existing()) || existing().punchOutTime == '' || existing().punchOutTime == null) &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
+      allow update: if request.auth != null &&
+        resource.data.employeeUid == request.auth.uid &&
+        request.resource.data.employeeUid == request.auth.uid &&
+        resource.data.employeeId is string &&
+        resource.data.date is string &&
+        resource.data.employeeId.size() > 0 &&
+        resource.data.date.size() == 10 &&
+        resource.data.employeeId == request.resource.data.employeeId &&
+        resource.data.date == request.resource.data.date &&
+        recordId == (resource.data.employeeId + '_' + resource.data.date) &&
+        resource.data.punchInTime is string &&
+        resource.data.punchInTime.size() > 0 &&
+        (!('punchOutTime' in resource.data) || resource.data.punchOutTime == '' || resource.data.punchOutTime == null) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
           'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
           'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'updatedAt'
