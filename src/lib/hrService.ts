@@ -94,6 +94,7 @@ import {
 import {
   createAttendanceCorrelationId,
   isFirestoreTimestampLike,
+  isFirestoreFieldValueSentinel,
   validateAttendanceCaptureInputs,
   validateAttendanceUpdatePrecheck,
 } from '../../shared/attendanceRulePrecheck';
