@@ -1770,7 +1770,11 @@ service cloud.firestore {
       // GPS-only employee Punch-Out. Mirror the Super Admin data validation,
       // but scope the write strictly to the authenticated employee's own active
       // record and the exact Punch-Out fields. No role-document mirror required.
-      allow update: if isDirectActiveAttendanceEmployee(existing().get('employeeId', '')) &&
+      allow update: if hasAuth() &&
+        isValidId(existing().get('employeeId', '')) &&
+        exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
+        get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('status', '') == 'Active' &&
+        get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('uid', '') == request.auth.uid &&
         existing().get('employeeUid', '') == request.auth.uid &&
         incoming().get('employeeUid', '') == request.auth.uid &&
         existing().get('employeeId', '') == incoming().get('employeeId', '') &&
@@ -1779,14 +1783,26 @@ service cloud.firestore {
         existing().get('punchInTime', '') is string &&
         existing().get('punchInTime', '').size() > 0 &&
         (!('punchOutTime' in existing()) || existing().punchOutTime == '' || existing().punchOutTime == null) &&
-        // Validate only the fields written by Punch-Out. Do not validate
-        // unrelated legacy fields on the existing attendance document.
-        isValidEmployeePunchOut(incoming()) &&
+        incoming().get('punchOutTime', '') is string &&
+        incoming().punchOutTime.size() >= 10 &&
+        incoming().punchOutTime.size() <= 40 &&
+        incoming().punchOutLat is number &&
+        incoming().punchOutLat >= -90 && incoming().punchOutLat <= 90 &&
+        incoming().punchOutLng is number &&
+        incoming().punchOutLng >= -180 && incoming().punchOutLng <= 180 &&
+        incoming().punchOutAccuracy is number &&
+        incoming().punchOutAccuracy >= 0 && incoming().punchOutAccuracy <= 5000000 &&
         incoming().workingMinutes is number &&
-        incoming().workingMinutes >= 0 &&
-        incoming().workingMinutes <= 1440 &&
-        incoming().isLate is bool &&
-        incoming().updatedAt == request.time &&
+        incoming().workingMinutes >= 0 && incoming().workingMinutes <= 1440 &&
+        incoming().status in ['Present', 'Late', 'Half Day'] &&
+        incoming().isEarlyDeparture is bool &&
+        incoming().earlyDepartureMinutes is number &&
+        incoming().earlyDepartureMinutes >= 0 && incoming().earlyDepartureMinutes <= 1440 &&
+        incoming().expectedMinutes is number &&
+        incoming().expectedMinutes >= 0 && incoming().expectedMinutes <= 1440 &&
+        (!('scheduledEndTime' in incoming()) ||
+          (incoming().scheduledEndTime is string && incoming().scheduledEndTime.size() <= 5)) &&
+        incoming().updatedAt is timestamp &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
           'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
