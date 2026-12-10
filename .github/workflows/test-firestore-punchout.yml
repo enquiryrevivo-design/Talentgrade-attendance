@@ -22,6 +22,6 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Install test dependencies
-        run: npm install --no-save @firebase/rules-unit-testing firebase-tools firebase
+        run: npm install --no-save --legacy-peer-deps @firebase/rules-unit-testing firebase-tools firebase
       - name: Run Firestore rules emulator test
         run: npx firebase emulators:exec --only firestore --project demo-attendance-rules "node test-firestore-punchout.mjs"
