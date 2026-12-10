@@ -1753,29 +1753,20 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
           get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('companyId', 'talentgrade') == getCallerCompanyId())
       );
-      // Explicit GPS-only employee Punch-Out path. This is an independent
-      // allow branch so legacy role/ownership helper chains cannot block a
-      // verified employee updating their own already-punched-in record.
-      allow update: if hasAuth() &&
-        isValidId(recordId) &&
+      // GPS-only employee Punch-Out: the employee may update only their own
+      // active attendance record after a successful Punch-In. Identity and
+      // Punch-In fields remain immutable; only the Punch-Out allowlist changes.
+      allow update: if request.auth != null &&
         existing().get('employeeUid', '') == request.auth.uid &&
         incoming().get('employeeUid', '') == request.auth.uid &&
         existing().get('employeeId', '') == incoming().get('employeeId', '') &&
         existing().get('date', '') == incoming().get('date', '') &&
         recordId == (existing().get('employeeId', '') + '_' + existing().get('date', '')) &&
-        ('punchInTime' in existing()) &&
-        existing().punchInTime is string &&
-        existing().punchInTime.size() > 0 &&
+        existing().get('punchInTime', '') is string &&
+        existing().get('punchInTime', '').size() > 0 &&
         (!('punchOutTime' in existing()) || existing().punchOutTime == '' || existing().punchOutTime == null) &&
         exists(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))) &&
         get(/databases/$(database)/documents/employees/$(existing().get('employeeId', ''))).data.get('status', '') == 'Active' &&
-        // Ownership is established by the immutable attendance employeeUid matching
-        // the authenticated UID and the linked employee profile being Active.
-        // Do not make Punch-Out depend on a separate roles/{uid} mirror document:
-        // legacy role records may be absent or stale even when the employee is active.
-        // Validate only the fields used by the GPS-only Punch-Out flow.
-        // The changed-key allowlist below keeps identity, Punch-In, createdAt,
-        // isLate, lateByMinutes, notes and all other existing fields immutable.
         isValidEmployeePunchOut(incoming()) &&
         incoming().workingMinutes is number &&
         incoming().workingMinutes >= 0 &&
