@@ -246,7 +246,7 @@ export function createApiApp() {
       if (body.diagnostics && typeof body.diagnostics === 'object' && !Array.isArray(body.diagnostics)) {
         try {
           const rawDiag = JSON.stringify(body.diagnostics);
-          if (rawDiag.length <= 4096) {
+          if (rawDiag.length <= 12000) {
             const parsed = JSON.parse(rawDiag) as Record<string, unknown>;
             delete parsed.dataUrl;
             delete parsed.token;
@@ -269,7 +269,7 @@ export function createApiApp() {
       const firebaseCode = sanitizeStr(body.firebaseCode, 64);
       const errorMessage = sanitizeStr(body.errorMessage, 500);
       const timezone = sanitizeStr(body.timezone, 80);
-      const diagnosticsJson = diagnostics ? JSON.stringify(diagnostics).slice(0, 4096) : '';
+      const diagnosticsJson = diagnostics ? JSON.stringify(diagnostics).slice(0, 12000) : '';
 
       // Sanitized structured diagnostic entry (excludes email, tokens, passwords, selfie payloads)
       const logEntry = {
