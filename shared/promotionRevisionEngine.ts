@@ -3,8 +3,8 @@ import {
   CompanyId,
   normalizeCompanyId,
   SupportedCurrency,
-} from './companyConfig';
-import { roundCurrency2, sumSalaryFixedEarnings } from './payrollLop';
+} from './companyConfig.js';
+import { roundCurrency2, sumSalaryFixedEarnings } from './payrollLop.js';
 
 export type PromotionRevisionType = 'promotion' | 'salary_increment';
 
