@@ -291,7 +291,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'employeeId', 'employeeUid', 'employeeName', 'department', 'managerUid', 'date', 'timezone',
           'punchInTime', 'punchInLat', 'punchInLng', 'punchInAccuracy', 'punchInPhotoId', 'punchInPhotoExpired', 'punchInPhotoExpiredAt',
-          'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy', 'punchOutPhotoId', 'punchOutPhotoExpired', 'punchOutPhotoExpiredAt',
+          'punchOutTime', 'punchOutPhotoId', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy', 'punchOutPhotoId', 'punchOutPhotoExpired', 'punchOutPhotoExpiredAt',
           'workingMinutes', 'scheduledEndTime', 'expectedMinutes', 'status', 'isLate', 'lateByMinutes',
           'isEarlyDeparture', 'earlyDepartureMinutes', 'notes', 'createdAt', 'updatedAt'
         ]) &&
@@ -1714,6 +1714,8 @@ service cloud.firestore {
         incoming().date == existing().date &&
         incoming().createdAt == existing().createdAt &&
         incoming().punchOutTime is string &&
+        incoming().punchOutPhotoId is string &&
+        incoming().punchOutPhotoId.size() >= 1 && incoming().punchOutPhotoId.size() <= 128 &&
         incoming().punchOutTime.size() >= 10 &&
         incoming().punchOutTime.size() <= 40 &&
         incoming().punchOutLat is number &&
