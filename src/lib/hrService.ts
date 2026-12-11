@@ -2175,6 +2175,7 @@ export async function punchOut(params: {
   lat: number;
   lng: number;
   accuracy: number;
+  photoDataUrl: string;
 }): Promise<AttendanceRecord> {
   const correlationId = createAttendanceCorrelationId('att_out');
   const stages: string[] = [];
@@ -2186,7 +2187,9 @@ export async function punchOut(params: {
   ) {
     throw new Error('Invalid GPS coordinates. Please refresh GPS and try again.');
   }
-  stages.push('gps_validated');
+  const captureCheck = validateAttendanceCaptureInputs({ lat: params.lat, lng: params.lng, accuracy: params.accuracy, photoDataUrl: params.photoDataUrl });
+  if (!captureCheck.valid) throw new Error(captureCheck.reason || 'Invalid selfie or GPS input.');
+  stages.push('capture_validated');
 
   const authSession = await ensureFreshAttendanceAuthUid(params.employee.uid || undefined);
   const actorUid = authSession.uid;
@@ -2221,10 +2224,11 @@ export async function punchOut(params: {
 
   const safeEmployeeName = (params.employee.fullName || 'Employee').trim().slice(0, 120) || 'Employee';
   const safeDepartment = (params.employee.department || 'Operations').trim().slice(0, 80) || 'Operations';
+  const photoId = makeSafeId('photo_out');
 
   let failedOperation = OperationType.GET;
   let failedPath = `attendanceRecords/${params.recordId}`;
-  const diagnostics: Record<string, unknown> = { step: 'preflight_record_lookup', punchOutPhotoDisabled: true };
+  const diagnostics: Record<string, unknown> = { step: 'preflight_record_lookup', punchOutPhotoRequired: true };
 
   const runWithTokenRetry = async <T>(op: () => Promise<T>): Promise<T> => {
     try {
@@ -2251,6 +2255,18 @@ export async function punchOut(params: {
     if (preflightSnap.data().punchOutTime) {
       throw new Error('You have already punched out for this shift.');
     }
+
+    failedOperation = OperationType.CREATE;
+    failedPath = `attendancePhotos/${photoId}`;
+    diagnostics.step = 'punch_out_photo_create';
+    await runWithTokenRetry(() => setDoc(doc(db, 'attendancePhotos', photoId), cleanObject({
+      employeeId: params.employee.id, employeeUid: actorUid,
+      managerUid: params.employee.managerUid || undefined,
+      attendanceRecordId: params.recordId, punchType: 'out',
+      date: String(preflightSnap.data().date || serverClock.localDate),
+      capturedAt: serverTimestamp(), mimeType: 'image/jpeg', dataUrl: params.photoDataUrl,
+    })));
+    stages.push('punch_out_selfie_uploaded');
 
     failedOperation = OperationType.UPDATE;
     failedPath = `attendanceRecords/${params.recordId}`;
@@ -2336,6 +2352,7 @@ export async function punchOut(params: {
           ...(needsNameHeal ? { employeeName: safeEmployeeName } : {}),
           ...(needsDeptHeal ? { department: safeDepartment } : {}),
           punchOutTime: serverClock.iso,
+          punchOutPhotoId: photoId,
           punchOutLat: safeLat,
           punchOutLng: safeLng,
           punchOutAccuracy: safeAcc,
@@ -2405,6 +2422,7 @@ export async function punchOut(params: {
           id: params.recordId,
           ...(needsUidLink ? { employeeUid: actorUid } : {}),
           punchOutTime: serverClock.iso,
+          punchOutPhotoId: photoId,
           punchOutLat: safeLat,
           punchOutLng: safeLng,
           punchOutAccuracy: safeAcc,
