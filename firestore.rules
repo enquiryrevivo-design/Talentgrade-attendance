@@ -2922,6 +2922,13 @@ service cloud.firestore {
         request.auth.uid == chatUid &&
         isValidSupportChat(incoming()) &&
         incoming().employeeUid == request.auth.uid &&
+        (
+          isBootstrappedAdmin() ||
+          (
+            exists(/databases/$(database)/documents/roles/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.get('employeeId', '') == incoming().employeeId
+          )
+        ) &&
         incoming().lastMessageBy == 'employee' &&
         incoming().unreadForAdmin == true &&
         incoming().unreadForEmployee == false &&
