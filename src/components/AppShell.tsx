@@ -33,6 +33,7 @@ import { NotificationBell } from './NotificationBell';
 import { PWAInstallButton } from './PWAInstallButton';
 import { AvailabilityBadge } from './AvailabilityBadge';
 import { StatusSelectorPopover } from './StatusSelectorPopover';
+import { SupportChatWidget } from './SupportChatWidget';
 
 interface NavItem {
   id: AppPage;
@@ -366,6 +367,7 @@ export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
           </div>
         </div>
       )}
+      <SupportChatWidget />
     </div>
   );
 }
