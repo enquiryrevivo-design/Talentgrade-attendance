@@ -33,3 +33,17 @@ jobs:
         run: npm install --no-save --legacy-peer-deps @firebase/rules-unit-testing firebase-tools firebase
       - name: Run support chat Firestore rules tests
         run: npx firebase emulators:exec --only firestore --project demo-support-chat-rules "node test-firestore-support-chat.mjs"
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install project dependencies
+        run: npm install --legacy-peer-deps
+      - name: Type-check
+        run: npm run lint
+      - name: Build production frontend
+        run: npm run build
