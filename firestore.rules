@@ -2942,15 +2942,24 @@ service cloud.firestore {
           incoming().employeeEmail == existing().employeeEmail &&
           incoming().companyId == existing().companyId &&
           incoming().department == existing().department &&
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'lastMessage', 'lastMessageBy', 'lastMessageAt',
-            'unreadForAdmin', 'status', 'unreadForEmployee', 'updatedAt'
-          ]) &&
-          incoming().lastMessageBy == 'employee' &&
-          incoming().unreadForAdmin == true &&
-          incoming().status == 'Open' &&
-          incoming().lastMessageAt == request.time &&
-          incoming().updatedAt == request.time
+          (
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'lastMessage', 'lastMessageBy', 'lastMessageAt',
+                'unreadForAdmin', 'status', 'updatedAt'
+              ]) &&
+              incoming().lastMessageBy == 'employee' &&
+              incoming().unreadForAdmin == true &&
+              incoming().status == 'Open' &&
+              incoming().lastMessageAt == request.time &&
+              incoming().updatedAt == request.time
+            ) ||
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['unreadForEmployee', 'updatedAt']) &&
+              incoming().unreadForEmployee == false &&
+              incoming().updatedAt == request.time
+            )
+          )
         ) ||
         (
           isSuperAdmin() &&
