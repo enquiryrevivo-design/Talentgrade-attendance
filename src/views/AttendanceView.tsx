@@ -313,10 +313,12 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
       await punchIn({ employee, settings, ...payload, photoDataUrl: payload.photoDataUrl });
       showToast('Punch-in recorded successfully.', 'success');
     } else if (punchModal === 'out' && myTodayRecord) {
+      if (!payload.photoDataUrl) throw new Error('Please capture a live selfie for Punch-Out.');
       await punchOut({
         employee,
         settings,
         recordId: myTodayRecord.id,
+        photoDataUrl: payload.photoDataUrl,
         lat: payload.lat,
         lng: payload.lng,
         accuracy: payload.accuracy,
@@ -552,7 +554,7 @@ export function AttendanceView({ onNavigate }: { onNavigate?: (page: AppPage) =>
             Attendance &amp; Time Logs
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Punch-In: selfie &amp; GPS · Punch-Out: GPS only · {mySchedule.companyShortName} ({mySchedule.location}) ·{' '}
+            Punch-In: selfie &amp; GPS · Punch-Out: selfie &amp; GPS · {mySchedule.companyShortName} ({mySchedule.location}) ·{' '}
             {mySchedule.dayShortName}:{' '}
             {mySchedule.isWeeklyOff
               ? 'Weekly Off'
