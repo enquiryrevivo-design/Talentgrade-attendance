@@ -79,33 +79,34 @@ export function subscribeToAllSupportConversations(
 }
 
 export async function sendSupportMessage(
-  employee: Employee,
+  conversationEmployee: Employee,
+  sender: Employee,
   senderRole: 'employee' | 'super_admin',
   text: string
 ) {
   const cleanText = text.trim();
   if (!cleanText || cleanText.length > 2000) throw new Error('Messages must be between 1 and 2,000 characters.');
 
-  const conversationRef = chatRef(employee.uid);
+  const conversationRef = chatRef(conversationEmployee.uid);
   const existing = await getDoc(conversationRef);
   const message = {
-    senderUid: employee.uid,
+    senderUid: sender.uid,
     senderRole,
-    senderName: employee.fullName,
+    senderName: sender.fullName,
     text: cleanText,
     createdAt: serverTimestamp(),
   };
 
   if (!existing.exists()) {
-    if (senderRole !== 'employee') throw new Error('This employee has not started a conversation yet.');
+    if (senderRole !== 'employee' || sender.uid !== conversationEmployee.uid) throw new Error('This employee has not started a conversation yet.');
     await setDoc(conversationRef, {
-      employeeUid: employee.uid,
-      employeeId: employee.id,
-      employeeCode: employee.employeeCode,
-      employeeName: employee.fullName,
-      employeeEmail: employee.email,
-      companyId: employee.companyId || 'talentgrade',
-      department: employee.department || '',
+      employeeUid: conversationEmployee.uid,
+      employeeId: conversationEmployee.id,
+      employeeCode: conversationEmployee.employeeCode,
+      employeeName: conversationEmployee.fullName,
+      employeeEmail: conversationEmployee.email,
+      companyId: conversationEmployee.companyId || 'talentgrade',
+      department: conversationEmployee.department || '',
       lastMessage: cleanText,
       lastMessageBy: senderRole,
       lastMessageAt: serverTimestamp(),
@@ -127,7 +128,7 @@ export async function sendSupportMessage(
     });
   }
 
-  await addDoc(messagesRef(employee.uid), message);
+  await addDoc(messagesRef(conversationEmployee.uid), message);
 }
 
 export async function markSupportChatRead(uid: string, reader: 'employee' | 'super_admin') {
