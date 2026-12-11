@@ -1699,7 +1699,7 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/employees/$(incoming().employeeId)) &&
           get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.get('companyId', 'talentgrade') == getCallerCompanyId())
       );
-      // Narrow employee GPS-only Punch-Out path. This deliberately avoids
+      // Narrow employee selfie + GPS Punch-Out path. This deliberately avoids
       // re-validating legacy profile fields on the full attendance document.
       // It can only complete an existing active employee's own open shift.
       allow update: if hasAuth() &&
@@ -1736,7 +1736,7 @@ service cloud.firestore {
         incoming().scheduledEndTime.size() == 5 &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'punchOutTime', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
+          'punchOutTime', 'punchOutPhotoId', 'punchOutLat', 'punchOutLng', 'punchOutAccuracy',
           'workingMinutes', 'scheduledEndTime', 'expectedMinutes',
           'isEarlyDeparture', 'earlyDepartureMinutes', 'status', 'updatedAt'
         ]);
