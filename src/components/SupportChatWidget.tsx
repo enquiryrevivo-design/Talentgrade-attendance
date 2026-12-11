@@ -1,7 +1,6 @@
 import React, { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CheckCheck, CheckCircle2, ChevronDown, LifeBuoy, MessageCircle,
-  MessageSquare, Minus, Paperclip, Send, ShieldCheck, X,
+  CheckCheck, LifeBuoy, MessageCircle, MessageSquare, Minus, Send, ShieldCheck, X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { Employee } from '../types/hr';
@@ -29,11 +28,6 @@ function timeLabel(value: SupportChatMessage['createdAt'] | SupportChatConversat
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-function dateLabel(value: SupportChatMessage['createdAt']) {
-  const date = asDate(value);
-  if (!date) return '';
-  return date.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' · ' + timeLabel(value);
-}
 
 function employeeFromConversation(chat: SupportChatConversation): Employee {
   return {
@@ -69,13 +63,13 @@ export function SupportChatWidget() {
   }, [employee?.uid, isAdmin]);
 
   useEffect(() => {
-    if (!employee || isAdmin || !open) return;
+    if (!employee || isAdmin) return;
     return subscribeToSupportConversation(
       employee.uid,
       setEmployeeConversation,
       (err) => setError(err.message)
     );
-  }, [employee?.uid, isAdmin, open]);
+  }, [employee?.uid, isAdmin]);
 
   const activeConversation = isAdmin
     ? conversations.find((item) => item.employeeUid === selectedUid) || null
@@ -119,7 +113,7 @@ export function SupportChatWidget() {
 
   if (!employee) return null;
 
-  const handleSend = async (event: FormEvent) => {
+  const handleSend = async (event: FormEvent | React.KeyboardEvent<HTMLTextAreaElement>) => {
     event.preventDefault();
     if (!draft.trim() || sending) return;
     const clean = draft.trim();
