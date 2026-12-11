@@ -25,7 +25,13 @@ try {
     });
   });
   const db = env.authenticatedContext(uid).firestore();
+  await assertSucceeds(setDoc(doc(db, 'attendancePhotos', 'photo_out_test'), {
+    employeeId, employeeUid: uid, attendanceRecordId: recordId, punchType: 'out',
+    date: '2026-12-10', capturedAt: serverTimestamp(), mimeType: 'image/jpeg',
+    dataUrl: 'data:image/jpeg;base64,abcdefghijklmnopqrstuvwxyz0123456789'
+  }));
   await assertSucceeds(updateDoc(doc(db, 'attendanceRecords', recordId), {
+    punchOutPhotoId: 'photo_out_test',
     punchOutTime: '2026-12-10T06:55:44.365Z', punchOutLat: 25.25151, punchOutLng: 55.30146,
     punchOutAccuracy: 110, workingMinutes: 176, scheduledEndTime: '18:30',
     expectedMinutes: 480, isEarlyDeparture: true, earlyDepartureMinutes: 304,
