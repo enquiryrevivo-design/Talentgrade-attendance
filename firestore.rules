@@ -2879,4 +2879,123 @@ service cloud.firestore {
       allow update, delete: if false;
     }
   }
+
+    // --- Employee to Super Admin private support chat ---
+    function isValidSupportChat(data) {
+      return data.keys().hasAll([
+          'employeeUid', 'employeeId', 'employeeCode', 'employeeName', 'employeeEmail',
+          'companyId', 'department', 'lastMessage', 'lastMessageBy', 'lastMessageAt',
+          'unreadForAdmin', 'unreadForEmployee', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'employeeUid', 'employeeId', 'employeeCode', 'employeeName', 'employeeEmail',
+          'companyId', 'department', 'lastMessage', 'lastMessageBy', 'lastMessageAt',
+          'unreadForAdmin', 'unreadForEmployee', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isStringSize(data.employeeUid, 1, 128) &&
+        isStringSize(data.employeeId, 1, 128) &&
+        isStringSize(data.employeeCode, 1, 40) &&
+        isStringSize(data.employeeName, 1, 120) &&
+        isStringSize(data.employeeEmail, 3, 160) &&
+        isStringSize(data.companyId, 1, 40) &&
+        isStringSize(data.department, 0, 100) &&
+        isStringSize(data.lastMessage, 1, 2000) &&
+        data.lastMessageBy in ['employee', 'super_admin'] &&
+        data.unreadForAdmin is bool &&
+        data.unreadForEmployee is bool &&
+        data.status in ['Open', 'Resolved'] &&
+        data.createdAt is timestamp &&
+        data.lastMessageAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /supportChats/{chatUid} {
+      allow get: if hasAuth() && (
+        isSuperAdmin() ||
+        (isActiveEmployee() && request.auth.uid == chatUid)
+      );
+      allow list: if hasAuth() && isSuperAdmin();
+
+      allow create: if hasAuth() &&
+        isActiveEmployee() &&
+        isValidId(chatUid) &&
+        request.auth.uid == chatUid &&
+        isValidSupportChat(incoming()) &&
+        incoming().employeeUid == request.auth.uid &&
+        incoming().lastMessageBy == 'employee' &&
+        incoming().unreadForAdmin == true &&
+        incoming().unreadForEmployee == false &&
+        incoming().status == 'Open' &&
+        incoming().createdAt == request.time &&
+        incoming().lastMessageAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if hasAuth() && isValidId(chatUid) && isValidSupportChat(incoming()) && (
+        (
+          isActiveEmployee() &&
+          request.auth.uid == chatUid &&
+          existing().employeeUid == request.auth.uid &&
+          incoming().employeeUid == existing().employeeUid &&
+          incoming().employeeId == existing().employeeId &&
+          incoming().employeeCode == existing().employeeCode &&
+          incoming().employeeName == existing().employeeName &&
+          incoming().employeeEmail == existing().employeeEmail &&
+          incoming().companyId == existing().companyId &&
+          incoming().department == existing().department &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'lastMessage', 'lastMessageBy', 'lastMessageAt',
+            'unreadForAdmin', 'status', 'unreadForEmployee', 'updatedAt'
+          ]) &&
+          incoming().lastMessageBy == 'employee' &&
+          incoming().unreadForAdmin == true &&
+          incoming().status == 'Open' &&
+          incoming().lastMessageAt == request.time &&
+          incoming().updatedAt == request.time
+        ) ||
+        (
+          isSuperAdmin() &&
+          incoming().employeeUid == existing().employeeUid &&
+          incoming().employeeId == existing().employeeId &&
+          incoming().employeeCode == existing().employeeCode &&
+          incoming().employeeName == existing().employeeName &&
+          incoming().employeeEmail == existing().employeeEmail &&
+          incoming().companyId == existing().companyId &&
+          incoming().department == existing().department &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'lastMessage', 'lastMessageBy', 'lastMessageAt',
+            'unreadForAdmin', 'unreadForEmployee', 'status', 'updatedAt'
+          ]) &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().lastMessageBy == existing().lastMessageBy ||
+            (incoming().lastMessageBy == 'super_admin' && incoming().lastMessageAt == request.time)
+          )
+        )
+      );
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get, list: if hasAuth() && isValidId(chatUid) && (
+          isSuperAdmin() ||
+          (isActiveEmployee() && request.auth.uid == chatUid)
+        );
+        allow create: if hasAuth() &&
+          isValidId(chatUid) &&
+          isValidId(messageId) &&
+          exists(/databases/$(database)/documents/supportChats/$(chatUid)) &&
+          incoming().keys().hasAll(['senderUid', 'senderRole', 'senderName', 'text', 'createdAt']) &&
+          incoming().keys().hasOnly(['senderUid', 'senderRole', 'senderName', 'text', 'createdAt']) &&
+          incoming().senderUid == request.auth.uid &&
+          isStringSize(incoming().senderName, 1, 120) &&
+          isStringSize(incoming().text, 1, 2000) &&
+          incoming().createdAt == request.time &&
+          (
+            (isSuperAdmin() && incoming().senderRole == 'super_admin') ||
+            (isActiveEmployee() && request.auth.uid == chatUid && incoming().senderRole == 'employee')
+          );
+        allow update, delete: if false;
+      }
+    }
+
 }
