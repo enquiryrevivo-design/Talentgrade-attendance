@@ -164,14 +164,14 @@ export function SupportChatWidget() {
           type="button"
           onClick={openChat}
           aria-label="Chat with Super Admin"
-          className="fixed z-[60] right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 lg:right-6 group flex items-center gap-2.5 rounded-full bg-[#B5121B] hover:bg-[#970d16] text-white pl-4 pr-5 h-14 shadow-[0_12px_35px_rgba(181,18,27,0.35)] transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-4 focus:ring-red-300/50"
+          className="fixed z-[60] right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 lg:right-6 group flex items-center gap-2 rounded-full bg-[#B5121B] hover:bg-[#970d16] text-white pl-3 pr-3.5 h-11 shadow-[0_8px_24px_rgba(181,18,27,0.3)] transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-4 focus:ring-red-300/50"
         >
-          <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-white/15">
-            <MessageCircle className="h-5 w-5" />
+          <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-white/15">
+            <MessageCircle className="h-4 w-4" />
             {unreadCount > 0 && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-[#B5121B] bg-emerald-300" />}
           </span>
-          <span className="text-sm font-semibold">{isAdmin ? 'Employee Messages' : 'Chat with Admin'}</span>
-          {unreadCount > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-white text-[#B5121B] text-[11px] font-bold flex items-center justify-center">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+          <span className="text-xs font-semibold">{isAdmin ? 'Employee Messages' : 'Chat with Admin'}</span>
+          {unreadCount > 0 && <span className="min-w-4 h-4 px-1 rounded-full bg-white text-[#B5121B] text-[10px] font-bold flex items-center justify-center">{unreadCount > 99 ? '99+' : unreadCount}</span>}
         </button>
       )}
 
