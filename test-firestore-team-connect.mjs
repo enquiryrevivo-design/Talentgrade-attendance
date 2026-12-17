@@ -33,10 +33,10 @@ try {
     }
   });
 
-  const a = env.authenticatedContext(alice).firestore();
-  const b = env.authenticatedContext(bob).firestore();
-  const o = env.authenticatedContext(outsider).firestore();
-  const l = env.authenticatedContext(leader).firestore();
+  const a = env.authenticatedContext(alice, { email_verified: true }).firestore();
+  const b = env.authenticatedContext(bob, { email_verified: true }).firestore();
+  const o = env.authenticatedContext(outsider, { email_verified: true }).firestore();
+  const l = env.authenticatedContext(leader, { email_verified: true }).firestore();
 
   await assertSucceeds(setDoc(doc(a, 'teamConnectProfiles', alice), profile(alice)));
   await assertSucceeds(setDoc(doc(b, 'teamConnectProfiles', bob), profile(bob)));
@@ -48,7 +48,7 @@ try {
   await assertFails(setDoc(doc(a, 'teamConnectProfiles', bob), profile(bob)));
   await assertFails(setDoc(doc(a, 'teamConnectProfiles', alice), profile(alice, 'super_admin')));
   await assertFails(setDoc(doc(o, 'teamConnectProfiles', outsider), { ...profile(outsider), salary: 5000 }));
-  await assertFails(setDoc(doc(env.authenticatedContext(inactive).firestore(), 'teamConnectProfiles', inactive), profile(inactive)));
+  await assertFails(setDoc(doc(env.authenticatedContext(inactive, { email_verified: true }).firestore(), 'teamConnectProfiles', inactive), profile(inactive)));
   console.log('PASS: active employees and Team Leaders publish safe profiles; spoofing/extra fields are denied');
 
   const conversationId = [alice, bob].sort().join('__');
