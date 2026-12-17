@@ -7,6 +7,7 @@ const alice = 'team-alice';
 const bob = 'team-bob';
 const outsider = 'team-outsider';
 const leader = 'team-leader';
+const inactive = 'team-inactive';
 const rules = await readFile(new URL('./firestore.rules', import.meta.url), 'utf8');
 const env = await initializeTestEnvironment({ projectId, firestore: { rules } });
 const profile = (uid, role = 'employee') => ({
@@ -18,10 +19,10 @@ const profile = (uid, role = 'employee') => ({
 try {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    for (const uid of [alice, bob, outsider, leader]) {
+    for (const uid of [alice, bob, outsider, leader, inactive]) {
       await setDoc(doc(db, 'roles', uid), {
         role: uid === leader ? 'team_leader' : 'employee',
-        status: 'Active', employeeId: 'emp_' + uid,
+        status: uid === inactive ? 'Inactive' : 'Active', employeeId: 'emp_' + uid,
       });
     }
   });
@@ -35,7 +36,7 @@ try {
   await assertSucceeds(setDoc(doc(b, 'teamConnectProfiles', bob), profile(bob)));
   await assertSucceeds(setDoc(doc(l, 'teamConnectProfiles', leader), profile(leader, 'team_leader')));
   await assertSucceeds(getDocs(collection(a, 'teamConnectProfiles')));
-  await assertFails(setDoc(doc(a, 'teamConnectProfiles', bob), profile(bob)));
+  await assertFails(setDoc(doc(a, 'teamConnectProfiles', bob), profile(bob)));\n  await assertFails(setDoc(doc(a, 'teamConnectProfiles', alice), profile(alice, 'super_admin')));
   await assertFails(setDoc(doc(o, 'teamConnectProfiles', outsider), { ...profile(outsider), salary: 5000 }));
   console.log('PASS: active employees and Team Leaders publish safe profiles; spoofing/extra fields are denied');
 
@@ -47,11 +48,11 @@ try {
   }));
   await assertSucceeds(getDoc(doc(b, 'teamConnectConversations', conversationId)));
   await assertFails(getDoc(doc(o, 'teamConnectConversations', conversationId)));
-  await assertFails(setDoc(doc(o, 'teamConnectConversations', [alice, outsider].sort().join('__')), {
+  await assertSucceeds(setDoc(doc(o, 'teamConnectConversations', [alice, outsider].sort().join('__')), {
     participants: [alice, outsider].sort(), lastMessage: '', lastMessageAt: serverTimestamp(),
     lastMessageBy: '', unreadFor: [], createdAt: serverTimestamp(),
   }));
-  console.log('PASS: only conversation participants can access a direct conversation');
+  await assertFails(setDoc(doc(env.authenticatedContext(inactive).firestore(), 'teamConnectConversations', [alice, inactive].sort().join('__')), {\n    participants: [alice, inactive].sort(), lastMessage: '', lastMessageAt: serverTimestamp(),\n    lastMessageBy: '', unreadFor: [], createdAt: serverTimestamp(),\n  }));\n  console.log('PASS: any active employee can start a DM; inactive users cannot');
 
   await assertSucceeds(addDoc(collection(a, 'teamConnectConversations', conversationId, 'messages'), {
     senderUid: alice, text: 'Hello team', createdAt: serverTimestamp(),
