@@ -3015,8 +3015,11 @@ service cloud.firestore {
 
 
     // --- Team Connect: safe directory profiles, private DMs and ephemeral call signalling ---
+    // Team Connect is open to every signed-in app user, including users whose
+    // legacy HR role/employee mirror is incomplete. Firebase Authentication
+    // still identifies each user; private chats and calls remain participant-scoped.
     function isTeamConnectParticipant() {
-      return hasAuth() && isActiveEmployee();
+      return hasAuth();
     }
     function isTeamConversationMember() {
       return isTeamConnectParticipant() &&
@@ -3057,8 +3060,7 @@ service cloud.firestore {
         incoming().designation is string && incoming().designation.size() <= 120 &&
         incoming().department is string && incoming().department.size() <= 100 &&
         incoming().companyId is string && incoming().companyId.size() <= 40 &&
-        incoming().role in ['employee','team_leader','super_admin'] &&
-        isTrustedTeamConnectProfile(uid, incoming()) &&
+        incoming().role is string && incoming().role.size() <= 40 &&
         incoming().updatedAt == request.time;
       allow delete: if false;
     }
