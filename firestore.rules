@@ -3013,5 +3013,107 @@ service cloud.firestore {
       }
     }
 
+
+    // --- Team Connect: safe directory profiles, private DMs and ephemeral call signalling ---
+    function isTeamConnectParticipant() {
+      return hasAuth() && isActiveEmployee();
+    }
+    function isTeamConversationMember() {
+      return isTeamConnectParticipant() &&
+        request.auth.uid in resource.data.participants;
+    }
+    match /teamConnectProfiles/{uid} {
+      allow get: if isTeamConnectParticipant();
+      allow list: if isTeamConnectParticipant();
+      allow create, update: if isTeamConnectParticipant() && uid == request.auth.uid &&
+        incoming().keys().hasOnly(['uid','fullName','employeeCode','designation','department','companyId','role','updatedAt']) &&
+        incoming().keys().hasAll(['uid','fullName','employeeCode','designation','department','companyId','role','updatedAt']) &&
+        incoming().uid == request.auth.uid &&
+        incoming().fullName is string && incoming().fullName.size() <= 120 &&
+        incoming().employeeCode is string && incoming().employeeCode.size() <= 40 &&
+        incoming().designation is string && incoming().designation.size() <= 120 &&
+        incoming().department is string && incoming().department.size() <= 100 &&
+        incoming().companyId is string && incoming().companyId.size() <= 40 &&
+        incoming().role in ['employee','team_leader','super_admin'] &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+    match /teamConnectConversations/{conversationId} {
+      allow get, list: if isTeamConnectParticipant() && request.auth.uid in resource.data.participants;
+      allow create: if isTeamConnectParticipant() &&
+        incoming().keys().hasOnly(['participants','participantProfiles','lastMessage','lastMessageAt','lastMessageBy','unreadFor','createdAt']) &&
+        incoming().participants is list && incoming().participants.size() == 2 &&
+        request.auth.uid in incoming().participants &&
+        incoming().participants[0] != incoming().participants[1] &&
+        incoming().participantProfiles is map &&
+        incoming().participantProfiles.keys().hasOnly(incoming().participants) &&
+        incoming().lastMessage == '' &&
+        incoming().lastMessageAt == request.time &&
+        incoming().lastMessageBy == '' &&
+        incoming().unreadFor is list && incoming().unreadFor.size() == 0 &&
+        incoming().createdAt == request.time;
+      allow update: if isTeamConversationMember() &&
+        incoming().participants == resource.data.participants &&
+        incoming().participantProfiles == resource.data.participantProfiles &&
+        incoming().createdAt == resource.data.createdAt &&
+        incoming().diff(resource.data).affectedKeys().hasOnly(['lastMessage','lastMessageAt','lastMessageBy','unreadFor']) &&
+        incoming().lastMessage is string && incoming().lastMessage.size() <= 2000 &&
+        incoming().lastMessage.size() > 0 &&
+        incoming().lastMessageAt == request.time &&
+        incoming().lastMessageBy == request.auth.uid &&
+        incoming().unreadFor is list && incoming().unreadFor.size() <= 1 &&
+        incoming().unreadFor.hasOnly(resource.data.participants) &&
+        incoming().unreadFor.hasAll([resource.data.participants[0] == request.auth.uid ? resource.data.participants[1] : resource.data.participants[0]);
+      allow delete: if false;
+      match /messages/{messageId} {
+        allow get, list: if isTeamConnectParticipant() &&
+          request.auth.uid in get(/databases/$(database)/documents/teamConnectConversations/$(conversationId)).data.participants;
+        allow create: if isTeamConnectParticipant() &&
+          request.auth.uid in get(/databases/$(database)/documents/teamConnectConversations/$(conversationId)).data.participants &&
+          incoming().keys().hasOnly(['senderUid','text','createdAt']) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().text is string && incoming().text.size() > 0 && incoming().text.size() <= 2000 &&
+          incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+    match /teamConnectCalls/{callId} {
+      allow get, list: if isTeamConnectParticipant() && request.auth.uid in resource.data.participants;
+      allow create: if isTeamConnectParticipant() &&
+        incoming().keys().hasOnly(['participants','callerUid','callerName','status','offer','createdAt']) &&
+        incoming().participants is list && incoming().participants.size() == 2 &&
+        request.auth.uid in incoming().participants &&
+        incoming().callerUid == request.auth.uid &&
+        incoming().callerName is string && incoming().callerName.size() <= 120 &&
+        incoming().status == 'ringing' &&
+        incoming().offer is map && incoming().createdAt == request.time;
+      allow update: if isTeamConnectParticipant() &&
+        request.auth.uid in resource.data.participants &&
+        incoming().participants == resource.data.participants &&
+        incoming().callerUid == resource.data.callerUid &&
+        incoming().callerName == resource.data.callerName &&
+        incoming().createdAt == resource.data.createdAt &&
+        (
+          (request.auth.uid != resource.data.callerUid &&
+            incoming().diff(resource.data).affectedKeys().hasOnly(['answer','status','updatedAt']) &&
+            incoming().answer is map && incoming().status == 'accepted') ||
+          (incoming().diff(resource.data).affectedKeys().hasOnly(['status','updatedAt']) &&
+            incoming().status in ['ended','declined'])
+        ) && incoming().updatedAt == request.time;
+      allow delete: if false;
+      match /{candidateCollection}/{candidateId} {
+        allow get, list: if isTeamConnectParticipant() &&
+          request.auth.uid in get(/databases/$(database)/documents/teamConnectCalls/$(callId)).data.participants &&
+          candidateCollection in ['callerCandidates','calleeCandidates'];
+        allow create: if isTeamConnectParticipant() &&
+          request.auth.uid in get(/databases/$(database)/documents/teamConnectCalls/$(callId)).data.participants &&
+          candidateCollection in ['callerCandidates','calleeCandidates'] &&
+          incoming().keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','usernameFragment']) &&
+          incoming().candidate is string;
+        allow update, delete: if false;
+      }
+    }
+
+
 }
 }
