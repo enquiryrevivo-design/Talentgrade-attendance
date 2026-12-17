@@ -21,6 +21,7 @@ import {
   Megaphone,
   Activity,
   StickyNote,
+  MessagesSquare,
 } from 'lucide-react';
 import { AppPage, normalizeCompanyId, resolveCompanyProfile, UserRole } from '../types/hr';
 import { useAuth } from '../context/AuthContext';
@@ -44,6 +45,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['super_admin', 'team_leader', 'employee'] },
+  { id: 'team-connect', label: 'Team Connect', icon: MessagesSquare, roles: ['super_admin', 'team_leader', 'employee'] },
   { id: 'attendance', label: 'Attendance', icon: Clock, roles: ['super_admin', 'team_leader', 'employee'] },
   { id: 'availability', label: 'Team Availability', icon: Activity, roles: ['super_admin', 'team_leader', 'employee'] },
   { id: 'leaves', label: 'Leaves', icon: CalendarDays, roles: ['super_admin', 'team_leader', 'employee'] },

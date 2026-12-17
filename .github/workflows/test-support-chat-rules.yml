@@ -5,6 +5,7 @@ on:
     paths:
       - 'firestore.rules'
       - 'test-firestore-support-chat.mjs'
+      - 'test-firestore-team-connect.mjs'
       - '.github/workflows/test-support-chat-rules.yml'
   push:
     branches:
@@ -12,6 +13,7 @@ on:
     paths:
       - 'firestore.rules'
       - 'test-firestore-support-chat.mjs'
+      - 'test-firestore-team-connect.mjs'
       - '.github/workflows/test-support-chat-rules.yml'
 
 permissions:
@@ -28,11 +30,11 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - name: Install test dependencies
         run: npm install --no-save --legacy-peer-deps @firebase/rules-unit-testing firebase-tools firebase
-      - name: Run support chat Firestore rules tests
-        run: npx firebase emulators:exec --only firestore --project demo-support-chat-rules "node test-firestore-support-chat.mjs"
+      - name: Run Firestore rules tests
+        run: npx firebase emulators:exec --only firestore --project demo-support-chat-rules "node test-firestore-support-chat.mjs && node test-firestore-team-connect.mjs"
 
   frontend-build:
     runs-on: ubuntu-latest

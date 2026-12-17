@@ -930,4 +930,4 @@ export type AppPage =
   | 'celebrations'
   | 'notes'
   | 'reports'
-  | 'settings';
+  | 'settings' | 'team-connect';
