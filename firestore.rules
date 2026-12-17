@@ -3022,6 +3022,10 @@ service cloud.firestore {
       return isTeamConnectParticipant() &&
         request.auth.uid in resource.data.participants;
     }
+    function isSameCompanyTeamConnectUser(uid) {
+      return exists(/databases/$(database)/documents/teamConnectProfiles/$(uid)) &&
+        get(/databases/$(database)/documents/teamConnectProfiles/$(uid)).data.get('companyId', '') == getCallerCompanyId();
+    }
     function isTrustedTeamConnectProfile(uid, data) {
       return isBootstrappedAdmin()
         ? (uid == request.auth.uid && data.role == 'super_admin' && data.companyId == 'talentgrade')
@@ -3065,6 +3069,8 @@ service cloud.firestore {
         incoming().participants is list && incoming().participants.size() == 2 &&
         request.auth.uid in incoming().participants &&
         incoming().participants[0] != incoming().participants[1] &&
+        isSameCompanyTeamConnectUser(incoming().participants[0]) &&
+        isSameCompanyTeamConnectUser(incoming().participants[1]) &&
         incoming().lastMessage == '' &&
         incoming().lastMessageAt == request.time &&
         incoming().lastMessageBy == '' &&
@@ -3101,6 +3107,8 @@ service cloud.firestore {
         incoming().participants is list && incoming().participants.size() == 2 &&
         request.auth.uid in incoming().participants &&
         incoming().callerUid == request.auth.uid &&
+        isSameCompanyTeamConnectUser(incoming().participants[0]) &&
+        isSameCompanyTeamConnectUser(incoming().participants[1]) &&
         incoming().callerName is string && incoming().callerName.size() <= 120 &&
         incoming().status == 'ringing' &&
         incoming().offer is map && incoming().createdAt == request.time;
@@ -3125,6 +3133,8 @@ service cloud.firestore {
         allow create: if isTeamConnectParticipant() &&
           request.auth.uid in get(/databases/$(database)/documents/teamConnectCalls/$(callId)).data.participants &&
           candidateCollection in ['callerCandidates','calleeCandidates'] &&
+          ((candidateCollection == 'callerCandidates' && request.auth.uid == get(/databases/$(database)/documents/teamConnectCalls/$(callId)).data.callerUid) ||
+           (candidateCollection == 'calleeCandidates' && request.auth.uid != get(/databases/$(database)/documents/teamConnectCalls/$(callId)).data.callerUid)) &&
           incoming().keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','usernameFragment']) &&
           incoming().candidate is string;
         allow update, delete: if false;
