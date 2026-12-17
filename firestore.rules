@@ -3045,9 +3045,9 @@ service cloud.firestore {
         );
     }
     match /teamConnectProfiles/{uid} {
-      allow get: if isTeamConnectParticipant() && resource.data.companyId == getCallerCompanyId();
-      // Firestore requires directory queries to include companyId == getCallerCompanyId().
-      allow list: if isTeamConnectParticipant() && resource.data.companyId == getCallerCompanyId();
+      allow get: if isTeamConnectParticipant();
+      // Team Connect directory is visible to every authenticated active employee.
+      allow list: if isTeamConnectParticipant();
       allow create, update: if isTeamConnectParticipant() && uid == request.auth.uid &&
         incoming().keys().hasOnly(['uid','fullName','employeeCode','designation','department','companyId','role','updatedAt']) &&
         incoming().keys().hasAll(['uid','fullName','employeeCode','designation','department','companyId','role','updatedAt']) &&
@@ -3069,8 +3069,6 @@ service cloud.firestore {
         incoming().participants is list && incoming().participants.size() == 2 &&
         request.auth.uid in incoming().participants &&
         incoming().participants[0] != incoming().participants[1] &&
-        isSameCompanyTeamConnectUser(incoming().participants[0]) &&
-        isSameCompanyTeamConnectUser(incoming().participants[1]) &&
         incoming().lastMessage == '' &&
         incoming().lastMessageAt == request.time &&
         incoming().lastMessageBy == '' &&
@@ -3107,8 +3105,6 @@ service cloud.firestore {
         incoming().participants is list && incoming().participants.size() == 2 &&
         request.auth.uid in incoming().participants &&
         incoming().callerUid == request.auth.uid &&
-        isSameCompanyTeamConnectUser(incoming().participants[0]) &&
-        isSameCompanyTeamConnectUser(incoming().participants[1]) &&
         incoming().callerName is string && incoming().callerName.size() <= 120 &&
         incoming().status == 'ringing' &&
         incoming().offer is map && incoming().createdAt == request.time;
