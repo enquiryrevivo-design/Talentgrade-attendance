@@ -3063,7 +3063,7 @@ service cloud.firestore {
         incoming().lastMessageBy == request.auth.uid &&
         incoming().unreadFor is list && incoming().unreadFor.size() <= 1 &&
         incoming().unreadFor.hasOnly(resource.data.participants) &&
-        incoming().unreadFor.hasAll([resource.data.participants[0] == request.auth.uid ? resource.data.participants[1] : resource.data.participants[0]);
+        incoming().unreadFor.size() == 1 && incoming().unreadFor[0] != request.auth.uid && incoming().unreadFor[0] in resource.data.participants;
       allow delete: if false;
       match /messages/{messageId} {
         allow get, list: if isTeamConnectParticipant() &&
