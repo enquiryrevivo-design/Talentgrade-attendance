@@ -3041,12 +3041,10 @@ service cloud.firestore {
     match /teamConnectConversations/{conversationId} {
       allow get, list: if isTeamConnectParticipant() && request.auth.uid in resource.data.participants;
       allow create: if isTeamConnectParticipant() &&
-        incoming().keys().hasOnly(['participants','participantProfiles','lastMessage','lastMessageAt','lastMessageBy','unreadFor','createdAt']) &&
+        incoming().keys().hasOnly(['participants','lastMessage','lastMessageAt','lastMessageBy','unreadFor','createdAt']) &&
         incoming().participants is list && incoming().participants.size() == 2 &&
         request.auth.uid in incoming().participants &&
         incoming().participants[0] != incoming().participants[1] &&
-        incoming().participantProfiles is map &&
-        incoming().participantProfiles.keys().hasOnly(incoming().participants) &&
         incoming().lastMessage == '' &&
         incoming().lastMessageAt == request.time &&
         incoming().lastMessageBy == '' &&
@@ -3054,7 +3052,6 @@ service cloud.firestore {
         incoming().createdAt == request.time;
       allow update: if isTeamConversationMember() &&
         incoming().participants == resource.data.participants &&
-        incoming().participantProfiles == resource.data.participantProfiles &&
         incoming().createdAt == resource.data.createdAt &&
         incoming().diff(resource.data).affectedKeys().hasOnly(['lastMessage','lastMessageAt','lastMessageBy','unreadFor']) &&
         incoming().lastMessage is string && incoming().lastMessage.size() <= 2000 &&
