@@ -54,7 +54,8 @@ try {
     lastMessageBy: '', unreadFor: [], createdAt: serverTimestamp(),
   }));
   await assertFails(setDoc(doc(env.authenticatedContext(inactive).firestore(), 'teamConnectConversations', [alice, inactive].sort().join('__')), {
-    participants: [alice, inactive].sort(), lastMessage: '', lastMessageAt: serverTimestamp(),\n    lastMessageBy: '', unreadFor: [], createdAt: serverTimestamp(),
+    participants: [alice, inactive].sort(), lastMessage: '', lastMessageAt: serverTimestamp(),
+    lastMessageBy: '', unreadFor: [], createdAt: serverTimestamp(),
   }));
   console.log('PASS: any active employee can start a DM; inactive users cannot');
 
