@@ -59,7 +59,7 @@ try {
   }));
   await assertSucceeds(getDoc(doc(b, 'teamConnectConversations', conversationId)));
   await assertFails(getDoc(doc(o, 'teamConnectConversations', conversationId)));
-  await assertSucceeds(setDoc(doc(o, 'teamConnectConversations', [alice, outsider].sort().join('__')), {
+  await assertFails(setDoc(doc(o, 'teamConnectConversations', [alice, outsider].sort().join('__')), {
     participants: [alice, outsider].sort(), lastMessage: '', lastMessageAt: serverTimestamp(),
     lastMessageBy: '', unreadFor: [], createdAt: serverTimestamp(),
   }));
@@ -88,6 +88,10 @@ try {
   }));
   console.log('PASS: messages enforce participant identity, length and conversation metadata ownership');
 
+  await assertFails(setDoc(doc(o, 'teamConnectCalls', 'cross-company-call'), {
+    participants: [alice, outsider].sort(), callerUid: outsider, callerName: 'Team Member',
+    status: 'ringing', offer: { type: 'offer', sdp: 'test-sdp' }, createdAt: serverTimestamp(),
+  }));
   const callRef = doc(a, 'teamConnectCalls', 'call-alice-bob');
   await assertSucceeds(setDoc(callRef, {
     participants: [alice, bob].sort(), callerUid: alice, callerName: 'Alice Employee',
@@ -102,6 +106,9 @@ try {
   await assertSucceeds(addDoc(collection(a, 'teamConnectCalls', 'call-alice-bob', 'callerCandidates'), {
     candidate: 'candidate:1 1 UDP 1 127.0.0.1 12345 typ host',
     sdpMid: '0', sdpMLineIndex: 0, usernameFragment: 'test',
+  }));
+  await assertFails(addDoc(collection(a, 'teamConnectCalls', 'call-alice-bob', 'calleeCandidates'), {
+    candidate: 'caller cannot write callee ICE',
   }));
   await assertFails(addDoc(collection(o, 'teamConnectCalls', 'call-alice-bob', 'callerCandidates'), {
     candidate: 'unauthorized',
