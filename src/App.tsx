@@ -26,6 +26,7 @@ import { PromotionsView } from './views/PromotionsView';
 import { AnnouncementsView } from './views/AnnouncementsView';
 import { TeamAvailabilityView } from './views/TeamAvailabilityView';
 import { MyNotesView } from './views/MyNotesView';
+import { TeamConnectView } from './views/TeamConnectView';
 import { AvailabilityProvider } from './context/AvailabilityContext';
 import { CelebrationProvider } from './context/CelebrationContext';
 import { HrNotificationProvider } from './context/HrNotificationContext';
@@ -52,6 +53,7 @@ const VALID_PAGES = new Set<AppPage>([
   'notes',
   'reports',
   'settings',
+  'team-connect',
 ]);
 
 function resolveInitialPage(): AppPage {
@@ -214,6 +216,8 @@ function AppRouter() {
         return employee.role === 'employee' ? <DashboardView onNavigate={setActivePage} /> : <ReportsView />;
       case 'settings':
         return <SettingsView />;
+      case 'team-connect':
+        return <TeamConnectView />;
       default:
         return <DashboardView onNavigate={setActivePage} />;
     }
