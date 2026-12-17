@@ -20,9 +20,15 @@ try {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     for (const uid of [alice, bob, outsider, leader, inactive]) {
+      const role = uid === leader ? 'team_leader' : 'employee';
+      const companyId = uid === outsider ? 'mygrade' : 'talentgrade';
       await setDoc(doc(db, 'roles', uid), {
-        role: uid === leader ? 'team_leader' : 'employee',
-        status: uid === inactive ? 'Inactive' : 'Active', employeeId: 'emp_' + uid,
+        role, status: uid === inactive ? 'Inactive' : 'Active', employeeId: 'emp_' + uid,
+      });
+      await setDoc(doc(db, 'employees', 'emp_' + uid), {
+        uid, role, status: uid === inactive ? 'Inactive' : 'Active',
+        fullName: uid === alice ? 'Alice Employee' : 'Team Member',
+        employeeCode: 'TG-101', designation: 'Recruiter', department: 'HR', companyId,
       });
     }
   });
@@ -35,10 +41,14 @@ try {
   await assertSucceeds(setDoc(doc(a, 'teamConnectProfiles', alice), profile(alice)));
   await assertSucceeds(setDoc(doc(b, 'teamConnectProfiles', bob), profile(bob)));
   await assertSucceeds(setDoc(doc(l, 'teamConnectProfiles', leader), profile(leader, 'team_leader')));
-  await assertSucceeds(getDocs(collection(a, 'teamConnectProfiles')));
+  await assertSucceeds(getDocs(query(collection(a, 'teamConnectProfiles'), where('companyId', '==', 'talentgrade'))));
+  await assertFails(getDocs(collection(a, 'teamConnectProfiles')));
+  await assertFails(getDoc(doc(a, 'teamConnectProfiles', outsider)));
+  await assertFails(setDoc(doc(a, 'teamConnectProfiles', alice), { ...profile(alice), fullName: 'Spoofed Name' }));
   await assertFails(setDoc(doc(a, 'teamConnectProfiles', bob), profile(bob)));
   await assertFails(setDoc(doc(a, 'teamConnectProfiles', alice), profile(alice, 'super_admin')));
   await assertFails(setDoc(doc(o, 'teamConnectProfiles', outsider), { ...profile(outsider), salary: 5000 }));
+  await assertFails(setDoc(doc(env.authenticatedContext(inactive).firestore(), 'teamConnectProfiles', inactive), profile(inactive)));
   console.log('PASS: active employees and Team Leaders publish safe profiles; spoofing/extra fields are denied');
 
   const conversationId = [alice, bob].sort().join('__');
