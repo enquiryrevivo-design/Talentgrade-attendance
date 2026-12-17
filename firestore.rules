@@ -3022,18 +3022,28 @@ service cloud.firestore {
       return isTeamConnectParticipant() &&
         request.auth.uid in resource.data.participants;
     }
-    function isTrustedTeamConnectRole(uid, role) {
-      return (
-        isBootstrappedAdmin() && role == 'super_admin'
-      ) || (
-        exists(/databases/$(database)/documents/roles/$(uid)) &&
-        get(/databases/$(database)/documents/roles/$(uid)).data.get('status', '') == 'Active' &&
-        get(/databases/$(database)/documents/roles/$(uid)).data.get('role', '') == role
-      );
+    function isTrustedTeamConnectProfile(uid, data) {
+      return isBootstrappedAdmin()
+        ? (uid == request.auth.uid && data.role == 'super_admin' && data.companyId == 'talentgrade')
+        : (
+          exists(/databases/$(database)/documents/roles/$(uid)) &&
+          get(/databases/$(database)/documents/roles/$(uid)).data.get('status', '') == 'Active' &&
+          get(/databases/$(database)/documents/roles/$(uid)).data.get('role', '') == data.role &&
+          get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', ''))) &&
+          get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', ''))).data.get('status', '') == 'Active' &&
+          get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', ''))).data.get('role', '') == data.role &&
+          get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', ''))).data.get('fullName', '') == data.fullName &&
+          get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', ''))).data.get('employeeCode', '') == data.employeeCode &&
+          get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', ''))).data.get('designation', '') == data.designation &&
+          get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', ''))).data.get('department', '') == data.department &&
+          get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', ''))).data.get('companyId', 'talentgrade') == data.companyId &&
+          data.companyId == getCallerCompanyId()
+        );
     }
     match /teamConnectProfiles/{uid} {
-      allow get: if isTeamConnectParticipant();
-      allow list: if isTeamConnectParticipant();
+      allow get: if isTeamConnectParticipant() && resource.data.companyId == getCallerCompanyId();
+      // Firestore requires directory queries to include companyId == getCallerCompanyId().
+      allow list: if isTeamConnectParticipant() && resource.data.companyId == getCallerCompanyId();
       allow create, update: if isTeamConnectParticipant() && uid == request.auth.uid &&
         incoming().keys().hasOnly(['uid','fullName','employeeCode','designation','department','companyId','role','updatedAt']) &&
         incoming().keys().hasAll(['uid','fullName','employeeCode','designation','department','companyId','role','updatedAt']) &&
@@ -3044,7 +3054,7 @@ service cloud.firestore {
         incoming().department is string && incoming().department.size() <= 100 &&
         incoming().companyId is string && incoming().companyId.size() <= 40 &&
         incoming().role in ['employee','team_leader','super_admin'] &&
-        isTrustedTeamConnectRole(uid, incoming().role) &&
+        isTrustedTeamConnectProfile(uid, incoming()) &&
         incoming().updatedAt == request.time;
       allow delete: if false;
     }
