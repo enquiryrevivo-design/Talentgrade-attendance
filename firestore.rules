@@ -3033,7 +3033,7 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/roles/$(uid)) &&
           get(/databases/$(database)/documents/roles/$(uid)).data.get('status', '') == 'Active' &&
           get(/databases/$(database)/documents/roles/$(uid)).data.get('role', '') == data.role &&
-          get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', ''))) &&
+          exists(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', ''))) &&
           get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', ''))).data.get('status', '') == 'Active' &&
           get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', ''))).data.get('role', '') == data.role &&
           get(/databases/$(database)/documents/employees/$(get(/databases/$(database)/documents/roles/$(uid)).data.get('employeeId', ''))).data.get('fullName', '') == data.fullName &&
