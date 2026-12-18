@@ -3072,9 +3072,16 @@ service cloud.firestore {
       allow delete: if false;
 
       match /{candidateCollection}/{candidateId} {
-        allow get, list, create: if isTeamConnectSignedIn() &&
+        allow get, list: if isTeamConnectSignedIn() &&
           request.auth.uid in get(/databases/$(database)/documents/teamConnectCalls/$(callId)).data.participants &&
           candidateCollection in ['callerCandidates','calleeCandidates'];
+        allow create: if isTeamConnectSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/teamConnectCalls/$(callId)).data.participants &&
+          ((candidateCollection == 'callerCandidates' &&
+            request.auth.uid == get(/databases/$(database)/documents/teamConnectCalls/$(callId)).data.callerUid) ||
+           (candidateCollection == 'calleeCandidates' &&
+            request.auth.uid != get(/databases/$(database)/documents/teamConnectCalls/$(callId)).data.callerUid)) &&
+          incoming().candidate is string;
         allow update, delete: if false;
       }
     }
