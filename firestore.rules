@@ -3082,3 +3082,4 @@ service cloud.firestore {
 
 }
 }
+// Team Connect access behavior is covered by the updated emulator tests.
