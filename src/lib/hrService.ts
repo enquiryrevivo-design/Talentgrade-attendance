@@ -2899,6 +2899,8 @@ export async function applyForLeave(params: {
   startDate: string;
   endDate: string;
   days: number;
+  halfDay?: boolean;
+  halfDayPeriod?: 'first_half' | 'second_half';
   reason: string;
   attachmentAssetId?: string;
 }): Promise<void> {
@@ -2916,6 +2918,8 @@ export async function applyForLeave(params: {
         startDate: params.startDate,
         endDate: params.endDate,
         days: params.days,
+        halfDay: params.halfDay === true,
+        halfDayPeriod: params.halfDay ? params.halfDayPeriod : undefined,
         reason: params.reason.trim().slice(0, 500),
         attachmentAssetId: params.attachmentAssetId,
         status: 'Pending' as LeaveStatus,
