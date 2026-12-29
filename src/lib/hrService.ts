@@ -3104,10 +3104,10 @@ export async function reviewLeaveApplication(params: {
               date: dateStr,
               timezone: emp.timezone || 'Asia/Kolkata',
               workingMinutes: 0,
-              status: 'Leave' as AttendanceStatus,
+              status: current.halfDay ? ('Half Day' as AttendanceStatus) : ('Leave' as AttendanceStatus),
               isLate: false,
               lateByMinutes: 0,
-              notes: `Approved ${current.leaveType} leave`,
+              notes: current.halfDay\n                ? `Approved half-day ${current.leaveType} leave (${current.halfDayPeriod === 'second_half' ? 'second half' : 'first half'})`\n                : `Approved ${current.leaveType} leave`,
               createdAt: existingCreatedAt || serverTimestamp(),
               updatedAt: serverTimestamp(),
             })
