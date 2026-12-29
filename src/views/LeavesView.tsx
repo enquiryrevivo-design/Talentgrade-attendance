@@ -123,7 +123,8 @@ export function LeavesView() {
   const [applyOpen, setApplyOpen] = useState(false);
   const [leaveType, setLeaveType] = useState<LeaveType>('CL');
   const [startDate, setStartDate] = useState(todayStr);
-  const [endDate, setEndDate] = useState(todayStr);\n  const [halfDay, setHalfDay] = useState(false);\n  const [halfDayPeriod, setHalfDayPeriod] = useState<'first_half' | 'second_half'>('first_half');
+  const [endDate, setEndDate] = useState(todayStr);
+  const [halfDay, setHalfDay] = useState(false);\n  const [halfDayPeriod, setHalfDayPeriod] = useState<'first_half' | 'second_half'>('first_half');
   const [reason, setReason] = useState('');
   const [attachFile, setAttachFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
