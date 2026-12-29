@@ -3107,7 +3107,9 @@ export async function reviewLeaveApplication(params: {
               status: current.halfDay ? ('Half Day' as AttendanceStatus) : ('Leave' as AttendanceStatus),
               isLate: false,
               lateByMinutes: 0,
-              notes: current.halfDay\n                ? `Approved half-day ${current.leaveType} leave (${current.halfDayPeriod === 'second_half' ? 'second half' : 'first half'})`\n                : `Approved ${current.leaveType} leave`,
+              notes: current.halfDay
+                ? `Approved half-day ${current.leaveType} leave (${current.halfDayPeriod === 'second_half' ? 'second half' : 'first half'})`
+                : `Approved ${current.leaveType} leave`,
               createdAt: existingCreatedAt || serverTimestamp(),
               updatedAt: serverTimestamp(),
             })
