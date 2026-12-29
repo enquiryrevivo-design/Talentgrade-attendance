@@ -630,6 +630,8 @@ export interface LeaveApplication {
   startDate: string;
   endDate: string;
   days: number;
+  halfDay?: boolean;
+  halfDayPeriod?: 'first_half' | 'second_half';
   reason: string;
   attachmentAssetId?: string;
   status: LeaveStatus;
