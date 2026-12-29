@@ -123,7 +123,7 @@ export function LeavesView() {
   const [applyOpen, setApplyOpen] = useState(false);
   const [leaveType, setLeaveType] = useState<LeaveType>('CL');
   const [startDate, setStartDate] = useState(todayStr);
-  const [endDate, setEndDate] = useState(todayStr);
+  const [endDate, setEndDate] = useState(todayStr);\n  const [halfDay, setHalfDay] = useState(false);\n  const [halfDayPeriod, setHalfDayPeriod] = useState<'first_half' | 'second_half'>('first_half');
   const [reason, setReason] = useState('');
   const [attachFile, setAttachFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -248,7 +248,7 @@ export function LeavesView() {
   ).length;
   const myLedger = ledger.filter((entry) => entry.employeeId === employee.id);
 
-  const computedDays = countDaysInclusive(startDate, endDate);
+  const computedDays = halfDay ? 0.5 : countDaysInclusive(startDate, endDate);
 
   const handleManualSync = async () => {
     if (!isSuperAdmin) return;
@@ -285,7 +285,7 @@ export function LeavesView() {
 
   const handleApplySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (computedDays <= 0) {
+    if (computedDays <= 0 || (halfDay && startDate !== endDate)) {
       showToast('End date must be on or after start date.', 'error');
       return;
     }
@@ -1129,6 +1129,36 @@ export function LeavesView() {
                     className="w-full min-h-[42px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
                   />
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-zinc-200 dark:border-zinc-700 p-3 space-y-2">
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <span className="font-medium">Apply for half day</span>
+                  <input
+                    type="checkbox"
+                    checked={halfDay}
+                    onChange={(e) => {
+                      const enabled = e.target.checked;
+                      setHalfDay(enabled);
+                      if (enabled) setEndDate(startDate);
+                    }}
+                    className="h-4 w-4 accent-[#B5121B]"
+                  />
+                </label>
+                {halfDay && (
+                  <div>
+                    <label className="block font-medium mb-1">Half-day session</label>
+                    <select
+                      value={halfDayPeriod}
+                      onChange={(e) => setHalfDayPeriod(e.target.value as 'first_half' | 'second_half')}
+                      className="w-full min-h-[40px] px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+                    >
+                      <option value="first_half">First half</option>
+                      <option value="second_half">Second half</option>
+                    </select>
+                    <p className="mt-1 text-[11px] text-zinc-500">Half-day leave is for one date only.</p>
+                  </div>
+                )}
               </div>
 
               <div className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-300 flex flex-wrap items-center justify-between gap-2">
