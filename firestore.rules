@@ -564,7 +564,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'employeeId', 'employeeUid', 'employeeName', 'department', 'managerUid', 'leaveType',
-          'startDate', 'endDate', 'days', 'reason', 'attachmentAssetId', 'status',
+          'startDate', 'endDate', 'days', 'halfDay', 'halfDayPeriod', 'reason', 'attachmentAssetId', 'status',
           'balanceDeducted', 'deductedAmount', 'reviewedBy', 'reviewedByName', 'reviewComment', 'reviewedAt', 'createdAt'
         ]) &&
         isStringSize(data.employeeId, 1, 128) &&
@@ -576,6 +576,9 @@ service cloud.firestore {
         isStringSize(data.startDate, 10, 10) &&
         isStringSize(data.endDate, 10, 10) &&
         data.days is number && data.days > 0 && data.days <= 180 &&
+        (!( 'halfDay' in data ) || data.halfDay is bool) &&
+        (!( 'halfDayPeriod' in data ) || data.halfDayPeriod in ['first_half', 'second_half']) &&
+        (!( 'halfDay' in data ) || data.halfDay != true || ('halfDayPeriod' in data && data.halfDayPeriod in ['first_half', 'second_half'])) &&
         isStringSize(data.reason, 3, 500) &&
         isOptionalStringSize(data, 'attachmentAssetId', 128) &&
         data.status in ['Pending', 'Approved', 'Rejected', 'Cancelled'] &&
